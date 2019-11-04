@@ -13,6 +13,7 @@ import shutil
 import logging
 import subprocess
 import json
+import multiprocessing
 
 
 class MTSP:
@@ -27,6 +28,7 @@ class MTSP:
         self.pulses_per_block = 4000
         self.pulse_bundle_size = 100
         self.nchan_scrunch = 16
+        self.nthread = 1
 
 
     def get_fold_nfo(self,observations):
@@ -236,8 +238,10 @@ class MTSP:
                 self.processed_pulses = {}
                 self.garbage=[]
                 self.logger=logger
+                self.lock = multiprocessing.Lock()
 
             def add_sp_files(self, sp_files, band_name):
+                self.lock.acquire(blocking=True)
                 for sp in sorted(sp_files):
                     if sp.startswith("pulse"):
                         n = sp.split(".")[0]
@@ -252,21 +256,31 @@ class MTSP:
                             self.raw_pulses[pn] = {}
                             # A new pulse
                             self.raw_pulses[pn][band_name] = sp
+                self.lock.release()
+
             def garbage_collect(self, nband):
+                self.lock.acquire()
                 for pn in sorted(self.raw_pulses.keys()):
                     if len(self.raw_pulses[pn]) != nband:
                         self.garbage.extend(self.raw_pulses[pn].values())
                         del self.raw_pulses[pn]
+                self.lock.release()
 
             def add_processed_pulse(self,pn,fname):
+                self.lock.acquire()
                 self.processed_pulses[pn] = fname
                 self.garbage.extend(self.raw_pulses[pn].values())
                 del self.raw_pulses[pn]
+                self.lock.release()
+
             def reject(self,pn):
+                self.lock.acquire()
                 self.garbage.extend(self.raw_pulses[pn].values())
                 del self.raw_pulses[pn]
+                self.lock.release()
 
             def get_processed_pulses(self):
+                self.lock.acquire()
                 pns = sorted(self.processed_pulses.keys())
                 out=[]
                 j=pns[0]
@@ -277,8 +291,10 @@ class MTSP:
                         self.logger.error("Missing pulses identified! Terminating early.")
                         break
                     j+=1
+                self.lock.release()
                 return out
 
+        threadpool = multiprocessing.Pool(processes=self.nthread)
         for pl_nfo in pl_nfos:
             input_data = pl_nfo['input_data']
 
@@ -322,8 +338,8 @@ class MTSP:
 #            pred=avTCz.get_model()
             pred=make_new_predictor(avTCz, work_dir,self.logger)
 
-
-            dynamic_spec=[]
+            ompenv = os.environ.copy()
+            ompenv['OMP_NUM_THREADS']=self.nthread
             tracker = sp_file_tracker(self.logger)
             sf_start = 0
             more_data = True
@@ -349,7 +365,7 @@ class MTSP:
 
                     self.logger.info("Process {} sf files".format(len(sf_files)))
                     self.logger.info("Execute dspsr: '{}'".format(" ".join(cmd)))
-                    proc = subprocess.Popen(cmd,cwd=work_dir,stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+                    proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
                     stdout, stderr = proc.communicate()
                     self.logger.info(stdout.decode("UTF-8"))
                     self.logger.info(stderr.decode("UTF-8"))
@@ -360,61 +376,27 @@ class MTSP:
                         if fn.name.endswith(".{}".format(ext)):
                             output_files.append(fn.name)
 
-                    tracker.add_sp_files(output_files,band['name'])
+                    tracker.add_sp_files(output_files, band['name'])
 
-                tracker.garbage_collect(nband = len(input_data['bands']))
+                tracker.garbage_collect(nband=len(input_data['bands']))
 
                 self.logger.info("Calibrate, combine bands, convert to Stokes, fscrunch")
                 self.logger.info("Total {} pulses to process, {} bands".format(len(tracker.raw_pulses),len(input_data['bands'])))
+
+
+
+
+
+                # Use asynchronous processing to process pulses in parallel.
                 for pn in sorted(tracker.raw_pulses.keys()):
-                    reject=False
-                    if len(input_data['bands']) > 1:
-                        ars=[]
-                        for band_name in tracker.raw_pulses[pn]:
-                            f = tracker.raw_pulses[pn][band_name]
-                            ar = (psrchive.Archive_load(os.path.join(work_dir,f)))
-                            if not is_full_period(ar):
-                                self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f,ar.integration_length()))
-                                reject=True
-                                break
-                            #ar.set_ephemeris(ephemeris)
-                            #ar.update_model()
-                            ar.set_model(pred)
-                            ars.append(ar)
-                        if not reject:
-                            sp_ar = combine_freq(ars)
-                    else:
-                        f  = tracker.raw_pulses[pn][input_data['bands'][0]['name']]
-                        sp_ar = psrchive.Archive_load(os.path.join(work_dir,f))
-                        #sp_ar.set_ephemeris(ephemeris)
-                        #sp_ar.update_model()
-                        sp_ar.set_model(pred)
-                        if not is_full_period(sp_ar):
-                            self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f,sp_ar.integration_length()))
-                            reject=True
+                    threadpool.apply_async(target=self.process_one_pulse, args=(channel_mask, input_data, pn, pred, tracker, work_dir))
 
-                    if reject:
-                        tracker.reject(pn)
-                    else:
-                        sp_ar.dedisperse()
-                        #sp_ar.update_model()
-                        sp_ar.set_model(pred)
-                        apply_basis_correction(sp_ar)
-                        apply_channel_mask(sp_ar,channel_mask)
-                        sp_ar.defaraday()
-                        sp_ar.convert_state(b"Stokes")
-                        dynamic_spec.append(get_avg_power(sp_ar,onwindows))
 
-                        sp_ar.fscrunch_to_nchan(self.nchan_scrunch)
 
-                        sp_ar_fname = os.path.join(work_dir,"pulse_{:08d}.sp".format(pn))
-                        sp_ar.unload(sp_ar_fname)
-
-                        tracker.add_processed_pulse(pn,sp_ar_fname)
-
-                    for garb in tracker.garbage:
-                        os.unlink(os.path.join(work_dir,garb))
-                    tracker.garbage = [] # we have cleaned out the garbage...
+                # Can we make this in the thread? Probably not worth it
+                for garb in tracker.garbage:
+                    os.unlink(os.path.join(work_dir,garb))
+                tracker.garbage = [] # we have cleaned out the garbage...
 
                 self.logger.info("Block of .sf files processed")
                 sf_start += sf_files_per_block - max(1,int(np.ceil(1.0/pulses_per_sf_file)))
@@ -480,14 +462,14 @@ class MTSP:
                 i+=1
             # Done all bundles
 
-
-            # Write out dynamic spectrum
-            dynamic_spec = np.array(dynamic_spec)
+            ## Forget about dynamic spectrum for now
+            ## Write out dynamic spectrum
+            ##dynamic_spec = np.array(dynamic_spec)
             ## Axis are 0=pulse, 1=window, 2=pol, 3=freq
             ## want     0=window, 1=pol, 2=pulse, 3=freq
-            dynamic_spec = np.moveaxis(dynamic_spec,(0,1,2),(2,0,1))
-            dspec_fname = os.path.join(work_dir,"{}_dyspec.npy".format(utc))
-            np.save(dspec_fname, dynamic_spec)
+            ##dynamic_spec = np.moveaxis(dynamic_spec,(0,1,2),(2,0,1))
+            #dspec_fname = os.path.join(work_dir,"{}_dyspec.npy".format(utc))
+            ##np.save(dspec_fname, dynamic_spec)
             # 4. copy out data and clean up.
 
             output_dir = os.path.join(pl_nfo['output_root'],'single')
@@ -502,8 +484,49 @@ class MTSP:
             with open(pl_nfo_file,'w') as fp:
                 json.dump(pl_nfo,fp)
 
+    def process_one_pulse(self, channel_mask, input_data, pn, pred, tracker, work_dir):
+        reject = False
+        if len(input_data['bands']) > 1:
+            ars = []
+            for band_name in tracker.raw_pulses[pn]:
+                f = tracker.raw_pulses[pn][band_name]
+                ar = (psrchive.Archive_load(os.path.join(work_dir, f)))
+                if not is_full_period(ar):
+                    self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f, ar.integration_length()))
+                    reject = True
+                    break
+                # ar.set_ephemeris(ephemeris)
+                # ar.update_model()
+                ar.set_model(pred)
+                ars.append(ar)
+            if not reject:
+                sp_ar = combine_freq(ars)
+        else:
+            f = tracker.raw_pulses[pn][input_data['bands'][0]['name']]
+            sp_ar = psrchive.Archive_load(os.path.join(work_dir, f))
+            # sp_ar.set_ephemeris(ephemeris)
+            # sp_ar.update_model()
+            sp_ar.set_model(pred)
+            if not is_full_period(sp_ar):
+                self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f, sp_ar.integration_length()))
+                reject = True
+        if reject:
+            tracker.reject(pn)
+        else:
+            sp_ar.dedisperse()
+            # sp_ar.update_model()
+            sp_ar.set_model(pred)
+            apply_basis_correction(sp_ar)
+            apply_channel_mask(sp_ar, channel_mask)
+            sp_ar.defaraday()
+            sp_ar.convert_state(b"Stokes")
 
+            sp_ar.fscrunch_to_nchan(self.nchan_scrunch)
 
+            sp_ar_fname = os.path.join(work_dir, "pulse_{:08d}.sp".format(pn))
+            sp_ar.unload(sp_ar_fname)
+
+            tracker.add_processed_pulse(pn, sp_ar_fname)
 
 
 def apply_basis_correction(archive):
