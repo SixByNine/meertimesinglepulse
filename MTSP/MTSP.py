@@ -1,0 +1,242 @@
+#!/usr/bin/env python
+from __future__ import print_function, division
+
+import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
+
+import datetime
+import shutil
+import psrchive
+import os,sys
+import shutil
+import logging
+import subprocess
+import json
+import argparse
+
+from MTSP_defaults import MTSP_settings
+from MTSP_processing import MTSP
+
+
+def run_MTSP():
+    parser = argparse.ArgumentParser(description="Run Single pulse MeerPipe")
+    parser.add_argument("-w","--workdir",default=MTSP_settings['wrkdir'],help="Scratch directory for working")
+    parser.add_argument("-O","--outdir",default=MTSP_settings['outdir'],help="Output root directory")
+    parser.add_argument("-p","--psr",default="J",help="filter by pulsar name")
+    parser.add_argument("-u","--utc",default="2",help="filter by observation UTC")
+    parser.add_argument("-T","--stddir",default=MTSP_settings['stddir'],help="Template directory")
+    parser.add_argument("-E","--ephdir",default=MTSP_settings['ephdir'],help="Ephemeris directory")
+    parser.add_argument("-i","--psrinfo",default=MTSP_settings['psrinfo'],help="Pulsar info file")
+    parser.add_argument("-I","--input-root",default=MTSP_settings['inputroot'],help="Input data root file")
+    parser.add_argument("--batdir",default=MTSP_settings['batdir'],help="directory for batch file creation")
+    parser.add_argument("--exec-all",action='store_true',help="execute the pipeline on all")
+    parser.add_argument("--exec-id",help="execute only on specific observation ID")
+    parser.add_argument("--skip-fold",action='store_true',help="Skip stage 1 of pipeline")
+    parser.add_argument("--skip-single",action='store_true',help="Skip stage 1 and 2 of pipeline")
+    parser.add_argument("-v","--verbose",action='store_true',help="Verbose mode")
+    parser.add_argument("inputfile",nargs='?', help='observations json file to load')
+
+    args = parser.parse_args()
+    mtsp_script = os.path.abspath(sys.argv[0])
+
+    logging.basicConfig(format='%(asctime)s %(levelname)s:%(message)s', level=logging.INFO, datefmt='%H:%M:%S')
+    logger=logging.getLogger()
+    if args.verbose:
+        logger.setLevel(logging.DEBUG)
+        logger.debug("Debug level logging enabled")
+
+    proc = MTSP(workdir=args.workdir,\
+            outdir=args.outdir,\
+            logger=logger)
+
+    logger.info("MTSP version {} date {}".format(proc.version, proc.updated))
+
+
+    if args.inputfile is None:
+        psrinfo = read_psr_info(args.psrinfo)
+        dat = in_data(logger)
+        dat.scan_directory(args.input_root,psrmask=args.psr,utcmask=args.utc)
+        dat.fill_psr_dict(template_dir=args.stddir,\
+                psrinfo=psrinfo,\
+                ephemeris_dir=args.ephdir)
+
+        logger.info("Found {} observations to process".format(len(dat.observations)))
+        obslist = dat.observations
+    else:
+        with open(args.inputfile) as f:
+            obslist = json.load(f)
+
+    if len(obslist) < 1:
+        logger.error("No files to process!")
+        sys.exit(1)
+
+    exec=False
+    if args.exec_all or not (args.exec_id is None):
+        exec=True
+    if exec:
+        do_fold = True
+        do_single = True
+        do_plot = True
+        if args.skip_fold:
+            do_fold = False
+        if args.skip_single:
+            do_single = False
+
+        obsn = obslist
+        if not args.exec_id is None:
+            obsn=[]
+            for obs in obslist:
+                if obs['uid'] == args.exec_id:
+                    obsn=[obs]
+
+
+        if do_fold:
+            nfos = proc.process_fold(obsn)
+        else:
+            nfos = proc.get_fold_nfo(obsn)
+        if do_single:
+            proc.process_single(nfos)
+
+    else:
+        # WE will create batch scripts
+        opts=[]
+        opts.extend(["--outdir",args.outdir])
+        opts.extend(["--workdir","${JOBFS}"])
+        if (args.skip_fold):
+            opts.extend(["--skip-fold"])
+        if (args.skip_single):
+            opts.extend(["--skip-single"])
+
+        opts = " ".join(opts)
+        batdir=os.path.join(args.batdir,datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S"))
+        os.makedirs(batdir)
+        jsonfile=os.path.join(batdir,"obslist.json")
+        with open(jsonfile,"w") as f:
+            json.dump(obslist,f)
+
+        launchfile=os.path.join(batdir,"launch.sh")
+        with open(launchfile,"w") as launch:
+            for obs in obslist:
+                jobid="mtsp_{}".format(obs['uid'])
+                n_sf = len(obs['bands'][0]['sf_files'])
+                job_file_name=os.path.join(batdir,"{}.bash".format(jobid))
+                
+                pulses_per_sf_file = 10.0 / obs['psr']['info']['period']
+                # Estimate walltime as 2x number of pulses.
+                walltime = max(2 * n_sf * pulses_per_sf_file + 1800.0 + 3600*n_sf/50.0,2.0)
+                hours_walltime = int(walltime / 3600.0)
+                mins_walltime  = int((walltime-hours_walltime*3600.0)/60.0)
+                disk_size=64.0
+                nthread=1
+
+                logger.info("Creating Job {} ({} sf files, walltime={}:{})".format(jobid,n_sf,hours_walltime,mins_walltime))
+                launch.write("sbatch {} # walltime={}:{}\n".format(job_file_name,hours_walltime,mins_walltime))
+
+                with open(job_file_name,"w") as job_file:
+                    job_file.write("#!/bin/bash \n")
+                    job_file.write("#SBATCH --job-name={} \n".format(jobid))
+                    job_file.write("#SBATCH --output={} \n".format(os.path.join(batdir,jobid+".out")))
+                    job_file.write("#SBATCH --ntasks=1 \n")
+                    job_file.write("#SBATCH --mem=16g \n") # I think this is not a big deal.
+                    job_file.write("#SBATCH --tmp={:.0f}GB \n".format(np.ceil(disk_size)))
+                    job_file.write("#SBATCH --time={:d}:{:d}:00 \n".format(hours_walltime,mins_walltime))
+                    job_file.write("#SBATCH --account=oz005 \n")
+                    job_file.write("#SBATCH --cpus-per-task={} \n".format(nthread))
+                    job_file.write("srun python {} {} --exec-id {} {}\n".format(mtsp_script,opts,obs['uid'],jsonfile))
+
+
+        logger.info("Created jobs.")
+        logger.info("{}".format(launchfile))
+
+        print(". {}".format(launchfile))
+
+    #nfos=proc.process_fold(dat.observations)
+
+    #proc.pulses_per_block=256
+
+    #proc.process_single(nfos)
+
+
+
+def read_psr_info(file):
+    psrinfo={}
+    with open(file) as f:
+        for line in f:
+            e=line.split()
+            psrinfo[e[0]] = {'period': float(e[2]), 'dm':float(e[3]), 'rm':float(e[4])}
+    return psrinfo
+
+class in_data:
+    def __init__(self,logger):
+        self.observations=[]
+        self.logger=logger
+    def isfloat(self,value):
+        try:
+            float(value)
+            return True
+        except ValueError:
+            return False
+    def fill_psr_dict(self,template_dir,ephemeris_dir,psrinfo):
+        def fpd(psrname):
+            template=None
+            ephemeris=None
+            info=None
+            if not template_dir is None:
+                tpath = os.path.join(template_dir,"{}.std".format(psrname))
+                if os.path.exists(tpath):
+                    template=tpath
+            if not ephemeris_dir is None:
+                epath = os.path.join(ephemeris_dir,"{}.par".format(psrname))
+                if os.path.exists(epath):
+                    ephemeris=epath
+            if psrname in psrinfo:
+                info=psrinfo[psrname]
+            return {'name':psrname, 'template': template, 'ephemeris': ephemeris, 'info':info}
+
+        good=[]
+        for o in self.observations:
+            o['psr'] = fpd(o['psr'])
+            if o['psr']['info'] is None:
+                self.logger.warn("Discard {} - unknown pulsar".format(o['uid']))
+                continue
+            if o['psr']['template'] is None:
+                self.logger.warn("Discard {} - no template".format(o['uid']))
+                continue
+            if o['psr']['ephemeris'] is None:
+                self.logger.warn("Discard {} - no ephemeris".format(o['uid']))
+                continue
+            good.append(o)
+
+        self.observations = good
+
+    def scan_directory(self,directory,psrmask="J",utcmask="2"):
+
+        # scan pulsar directores
+        for pd in os.scandir(directory):
+            if pd.is_dir() and pd.name.startswith(psrmask):
+                psrname=pd.name
+                self.logger.debug("Looking for data with psr={}".format(psrname))
+                # scan for UTC directories
+                for ud in os.scandir(pd.path):
+                    if ud.is_dir() and ud.name.startswith(utcmask):
+                        utc=ud.name
+                        self.logger.debug("Looking for data at UTC ={}".format(utc))
+                        observation = {'psr':psrname,'utc':utc,'bands':[],'uid':"{}_{}".format(psrname,utc)}
+                        # scan for band data
+                        for bd in os.scandir(ud.path):
+                            if bd.is_dir() and self.isfloat(bd.name):
+                                self.logger.debug("Looking for data in band ={}".format(bd.name))
+                                sf_files=[]
+                                for sf in os.scandir(bd.path):
+                                    if sf.name.endswith(".sf"):
+                                        sf_files.append(sf.path)
+                                if len(sf_files) > 0:
+                                    observation['bands'].append({'name': "{:.0f}".format(float(bd.name)),\
+                                                            'sf_files': sorted(sf_files)})
+                        if len(observation['bands']) > 0:
+                            self.observations.append(observation)
+
+if __name__=="__main__":
+    run_MTSP()
+
