@@ -65,6 +65,8 @@ class MTSP:
         """
         self.logger.info("Process Fold on {} observations".format(len(observations)))
         nfo_list=[]
+        ompenv = os.environ.copy()
+        ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
         for input_data in observations:
             # 0. Create working directories
 
@@ -109,11 +111,11 @@ class MTSP:
                 cmd.extend(['-e',"avT_{}".format(band['name'])])
                 cmd.extend(band['sf_files'])
                 self.logger.info("Execute dspsr: '{}'".format(" ".join(cmd)))
-                proc = subprocess.Popen(cmd,cwd=work_dir,stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+                proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
                 stdout, stderr = proc.communicate()
                 self.logger.info(stdout.decode("UTF-8"))
                 self.logger.info(stderr.decode("UTF-8"))
-                avT_data.append(os.path.join(work_dir,"{}.avT_{}".format(utc,band['name'])))
+                avT_data.append(os.path.join(work_dir,"{}.avT_{}".format(utc, band['name'])))
                 band_names.append(band['name'])
 
             # 1.1 join sub-bands
@@ -339,7 +341,7 @@ class MTSP:
             pred=make_new_predictor(avTCz, work_dir,self.logger)
 
             ompenv = os.environ.copy()
-            ompenv['OMP_NUM_THREADS']=self.nthread
+            ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
             tracker = sp_file_tracker(self.logger)
             sf_start = 0
             more_data = True
