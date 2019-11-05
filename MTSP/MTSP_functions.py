@@ -18,9 +18,9 @@ def install_ephemeris(eph, psr):
         for line in f:
             e = line.split()
             if e[0] == "RM":
-                psr['rm'] = float(e[1])
+                psr['info']['rm'] = float(e[1])
             if e[0] == "DM":
-                psr['dm'] = float(e[1])
+                psr['info']['dm'] = float(e[1])
 
 def apply_basis_correction(archive):
     """Apply pac -XP correction of front and backend"""

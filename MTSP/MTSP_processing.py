@@ -25,7 +25,7 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "0.95"
+        self.version = "0.96"
         self.updated = "2019-11-05"
         self.pulses_per_block = 10000
         self.pulse_bundle_size = 100
@@ -104,6 +104,7 @@ class MTSP:
             install_ephemeris(ephemeris, psr)
 
             pl_nfo['psr'] = psr
+            self.logger.info("{}".format(psr))
 
             # Use dspsr to fold first profiles
             avT_data = []
@@ -111,7 +112,7 @@ class MTSP:
             for band in input_data['bands']:
                 cmd = [self.dspsr]
                 cmd.extend(self.dspsr_options)
-                cmd.extend(['-j', 'edit rm={}'.format(psr['rm'])])
+                cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
                 cmd.extend(["-E", ephemeris])
                 cmd.extend(['-O', utc])
                 cmd.extend(['-e', "avT_{}".format(band['name'])])
@@ -363,7 +364,7 @@ class MTSP:
                     ext = "sp_{}".format(band['name'])
                     cmd = [self.dspsr]
                     cmd.extend(self.dspsr_options)
-                    cmd.extend(['-j', 'edit rm={}'.format(psr['rm'])])
+                    cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
                     cmd.extend(['-s', '-K'])  # Single pulse mode, dedisperse output
                     cmd.extend(["-E", ephemeris])
                     cmd.extend(['-p', pl_nfo['wrap_phase']])  # Set wrap phase to avoid splitting pulse.

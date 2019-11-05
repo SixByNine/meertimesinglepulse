@@ -125,19 +125,19 @@ def run_MTSP():
                 pulses_per_sf_file = 10.0 / obs['psr']['info']['period']
 
                 for nthread in [1, 2, 4, 6, 8, 12, 16]:
-                    thread_factor = np.power(nthread, 0.9)
-                    walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf / 50.0, 2.0)
+                    thread_factor = np.power(nthread, -0.9)
+                    walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf / 50.0, 3600.0)
                     hours_walltime = int(walltime / 3600.0)
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
-                    if hours_walltime < 30:
+                    if nthread >= args.threads and hours_walltime < 30:
                         break
 
                 # approx 10 MB per pulse
                 disk_size = np.ceil(
-                    10e-3 * max(min(nsf * pulses_per_sf_file, proc.pulses_per_block), 2 * pulses_per_sf_file))
+                    10e-3 * max(min(n_sf * pulses_per_sf_file, proc.pulses_per_block), 2 * pulses_per_sf_file))
 
                 logger.info(
-                    "Creating Job {} ({} sf files, walltime={}:{})".format(jobid, n_sf, hours_walltime, mins_walltime))
+                        "Creating Job {} ({} sf files, walltime={:02d}:{:02d}, disk={:.0f} GB, threads={})".format(jobid, n_sf, hours_walltime, mins_walltime,disk_size,nthread))
                 launch.write("sbatch {} # walltime={}:{}\n".format(job_file_name, hours_walltime, mins_walltime))
 
                 with open(job_file_name, "w") as job_file:
@@ -150,6 +150,7 @@ def run_MTSP():
                     job_file.write("#SBATCH --time={:d}:{:d}:00 \n".format(hours_walltime, mins_walltime))
                     job_file.write("#SBATCH --account=oz005 \n")
                     job_file.write("#SBATCH --cpus-per-task={} \n".format(nthread))
+                    job_file.write("echo {}".format(os.path.join(batdir, jobid + ".out")))
                     job_file.write(
                         "srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, opts, obs['uid'], jsonfile,
                                                                            nthread))
