@@ -125,7 +125,7 @@ def run_MTSP():
                 pulses_per_sf_file = 10.0 / obs['psr']['info']['period']
 
                 for nthread in [1, 2, 4, 6, 8, 12, 16]:
-                    thread_factor = np.power(threads, 0.9)
+                    thread_factor = np.power(nthread, 0.9)
                     walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf / 50.0, 2.0)
                     hours_walltime = int(walltime / 3600.0)
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
