@@ -13,26 +13,28 @@ import multiprocessing
 
 from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args
+    install_ephemeris, print_args, debaseline
+
+from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, plot_pulse_intensity_hist, plot_pulse_pa_hist
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
 
 class MTSP:
-    def __init__(self, workdir, outdir, logger, threads=1):
+    def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16):
         self.dspsr = 'dspsr'
         self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1']
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "0.96"
-        self.updated = "2019-11-05"
-        self.pulses_per_block = 10000
-        self.pulse_bundle_size = 100
-        self.nchan_scrunch = 16
+        self.version = "0.98"
+        self.updated = "2019-11-06"
+        self.pulses_per_block = pulses_per_block
+        self.pulse_bundle_size = pulse_bundle_size
+        self.nchan_scrunch = nchan_scrunch
         self.nthread = threads
 
-    def get_fold_nfo(self, observations):
+    def get_nfos(self, observations, stage='fold'):
         self.logger.info("Find fold nfo on {} observations".format(len(observations)))
         nfo_list = []
         for input_data in observations:
@@ -42,7 +44,7 @@ class MTSP:
             for bd in os.scandir(output_root):
                 self.logger.debug("Looking for pipeline_info.json in {}".format(bd.path))
                 if bd.is_dir():
-                    fn = os.path.join(bd.path, "fold", "pipeline_info.json")
+                    fn = os.path.join(bd.path, stage, "pipeline_info.json")
                     if os.path.isfile(fn):
                         with open(fn) as f:
                             nfo_list.append(json.load(f))
@@ -464,6 +466,10 @@ class MTSP:
 
             # Set up for async processing of bundles
             self.logger.info("Process bundles with {} threads".format(self.nthread))
+
+            pl_nfo['npulses'] = pulses
+            pl_nfo['nbundles'] = len(bundles)
+
             threadpool = multiprocessing.Pool(processes=self.nthread)
             threads = []
             i = 0
@@ -509,3 +515,206 @@ class MTSP:
             pl_nfo_file = os.path.join(output_dir, "pipeline_info.json")
             with open(pl_nfo_file, 'w') as fp:
                 json.dump(pl_nfo, fp)
+
+        return pl_nfos
+
+    def process_plots(self, pl_nfos):
+        self.logger.info("Process Plots on {} observations".format(len(pl_nfos)))
+
+        for pl_nfo in pl_nfos:
+            input_data = pl_nfo['input_data']
+
+            work_dir = os.path.join(self.workdir, input_data['uid'], "plots")
+            self.logger.info("work_dir: '{}'".format(work_dir))
+            if os.path.isdir(work_dir):
+                shutil.rmtree(work_dir)
+            os.makedirs(work_dir)
+
+            utc = input_data['utc']
+            psr = pl_nfo['psr']
+            now = datetime.datetime.utcnow()
+
+            pl_nfo['version']['stage3'] = self.version
+            pl_nfo['updated']['stage3'] = self.updated
+            pl_nfo['executed']['stage3'] = now.isoformat()
+
+            ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
+            shutil.copy(psr['ephemeris'], ephemeris)
+
+            onwindows = np.array(pl_nfo['windows']['on'],dtype=float)
+            offwindows = np.array(pl_nfo['windows']['off'],dtype=float)
+            channel_mask = np.array(pl_nfo['zap_chans'],dtype=int)
+
+            wrap_phase = float(pl_nfo['wrap_phase'])
+
+            pl_nfo['output_data']['plots'] = {'full':{}, 'zoom': {}, 'other':{}}
+
+            pol_label = ["I", "Q", "U", "V", "pa", "Lfrac", "Cfrac"]
+            for l in pol_label:
+                pl_nfo['output_data']['plots']['full'][l] = []
+                pl_nfo['output_data']['plots']['zoom'][l] = []
+
+            pl_nfo['processing_log'] = {'plots': []}
+
+
+            self.logger.info("Wrap phase = {}".format(wrap_phase))
+            self.logger.info("Onpulse windows (corrected): {}".format(onwindows-wrap_phase))
+
+            plot_windows=None
+
+            spCF_files = pl_nfo['output_data']['single']['spCF']
+            single_data_dir = os.path.join(pl_nfo['output_root'], 'single')
+
+            # Load first file to check number of bins
+            ar = psrchive.Archive_load(os.path.join(single_data_dir, spCF_files[0]))
+            nsub, npol, nband, nbin = ar.get_data().shape
+            pulses_per_bundle = nsub
+
+
+            phases = np.linspace(0, 1, nbin, endpoint=False)
+            offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
+
+            if len(offwindows) > 1:
+                for i in offwindows[1:]:
+                    offmask = np.logical_or(windows_to_mask(offwindows[i] - wrap_phase, phases))
+
+            plot_windows = make_plot_windows(onwindows - wrap_phase)
+            totalw = 0
+            for w in plot_windows:
+                totalw += w[1] - w[0]
+
+            prefer_bins = np.ceil(64 / totalw)
+
+            # todo - Add signal-to-noise test in here
+            # Needs S/N estimate from fold part I think.
+            bin_scrunch = int(np.floor(nbin / prefer_bins))
+            if bin_scrunch > 1:
+                # Might want to bscrunch a bit...
+                while int(nbin) % int(prefer_bins) > 0:
+                    prefer_bins += 1
+
+            bin_scrunch = max(int(np.floor(nbin / prefer_bins)), 1)
+
+            nwindow = len(plot_windows)
+            self.logger.info("Make plots with {} windows and {} bins".format(nwindow, nbin / bin_scrunch))
+            self.logger.info("bscrunch by {}".format(bin_scrunch))
+
+            data_list=[]
+            max_plot_pulses=10000
+
+            for i in range(len(spCF_files)):
+                data_list.append(self.plot_one_pulse(i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
+                                                     spCF_files, work_dir, wrap_phase))
+            dat = np.concatenate(data_list,axis=0) # Join in subint axis
+
+            plotname = "{}.I_hist.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['I_hist'] = [plotname]
+            plot_pulse_intensity_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
+            plotname = "{}.pa_hist.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['pa_hist'] = [plotname]
+            plot_pulse_pa_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
+
+            # Write out data
+            output_dir = os.path.join(pl_nfo['output_root'], 'plots')
+
+            if os.path.isdir(output_dir):
+                shutil.rmtree(output_dir)
+
+            shutil.copytree(work_dir, output_dir, symlinks=True)
+            shutil.rmtree(work_dir)
+
+            pl_nfo_file = os.path.join(output_dir, "pipeline_info.json")
+            with open(pl_nfo_file, 'w') as fp:
+                json.dump(pl_nfo, fp)
+
+        return pl_nfos
+
+    def plot_one_pulse(self, i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
+                       spCF_files, work_dir, wrap_phase):
+
+        pol_label = ["I", "Q", "U", "V", "pa", "Lfrac"]
+        y0 = i * pulses_per_bundle
+        spCF_name = spCF_files[i]
+        self.logger.debug("load {}".format(os.path.join(single_data_dir, spCF_name)))
+        spCF = psrchive.Archive_load(os.path.join(single_data_dir, spCF_name))
+        # First, rotate phase to put the wraps at the edge
+        spCF.rotate_phase(wrap_phase)
+        # Now we work on the data
+        dat = spCF.get_data()
+        nsub, npol, nband, nbin = dat.shape
+        self.logger.debug("Initial dat     shape = {}".format(dat.shape))
+        debaseline(dat, offmask)
+        # There should be no bands, but sum anyway just in case
+        dat = np.mean(dat, axis=2)  # sub, pol, band, bin
+        if bin_scrunch > 1:
+            # do a scrunch
+            dat = np.mean(dat.reshape(nsub, npol, -1, bin_scrunch), axis=3)
+        # Wrap the data to make it possible to plot over the edge.
+        pdat = np.pad(dat, pad_width=((0, 0), (0, 0), (nbin, nbin)), mode='wrap')
+        # The X-axis of the plot in phase
+        x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+        # Tscrunch
+        totalprof = np.mean(pdat, axis=0)
+        totallin = np.sqrt(np.power(totalprof[2, :], 2) + np.power(totalprof[1, :], 2))
+        self.logger.debug("Final dat       shape = {}".format(pdat.shape))
+        self.logger.debug("Final totalprof shape = {}".format(totalprof.shape))
+        self.logger.debug("Final x         shape = {}".format(x.shape))
+        position_angle = 0.5 * np.rad2deg(np.arctan2(pdat[:, 2, :], pdat[:, 1, :]))
+        linear_pol = np.sqrt(np.power(pdat[:, 2, :], 2) + np.power(pdat[:, 1, :], 2))
+        linear_pol -= np.mean(linear_pol[:, :nbin][:, offmask])
+        linear_pol_rms = np.std(linear_pol[:, :nbin][:, offmask])
+        cir_rms = np.std(pdat[:, 3, :nbin][:, offmask])
+        for ipol in range(npol):
+            plotname = "{}.{}_full.png".format(spCF_name, pol_label[ipol])
+            self.logger.debug("Making {}".format(plotname))
+            plot_single_pol(x, y0, pdat, totalprof, os.path.join(work_dir, plotname), psr['name'], ipol=ipol)
+            pl_nfo['output_data']['plots']['full']['{}'.format(pol_label[ipol])].append(plotname)
+
+            plotname = "{}.{}_zoom.png".format(spCF_name, pol_label[ipol])
+            self.logger.debug("Making {}".format(plotname))
+            plot_single_pol(x, y0, pdat, totalprof, os.path.join(work_dir, plotname), psr['name'], ipol=ipol,
+                            plot_windows=plot_windows)
+            pl_nfo['output_data']['plots']['zoom']['{}'.format(pol_label[ipol])].append(plotname)
+
+
+        plotname = "{}.pa_full.png".format(spCF_name)
+        pl_nfo['output_data']['plots']['full']['pa'] = plotname
+        self.logger.debug("Making {}".format(plotname))
+        plot_position_angle(x, y0, position_angle, linear_pol, linear_pol_rms, totalprof, totallin, totalprof[3],
+                            os.path.join(work_dir, plotname), psr['name'])
+
+
+
+        plotname = "{}.pa_zoom.png".format(spCF_name)
+        pl_nfo['output_data']['plots']['zoom']['pa'] = plotname
+        self.logger.debug("Making {}".format(plotname))
+        plot_position_angle(x, y0, position_angle, linear_pol, linear_pol_rms, totalprof, totallin, totalprof[3],
+                            os.path.join(work_dir, plotname), psr['name'], plot_windows=plot_windows)
+
+        plotname = "{}.Lfrac_full.png".format(spCF_name)
+        pl_nfo['output_data']['plots']['full']['Lfrac'] = plotname
+        self.logger.debug("Making {}".format(plotname))
+        plot_lin_frac(x, y0, pdat, linear_pol, totalprof, totallin, linear_pol_rms, os.path.join(work_dir, plotname),
+                      psr['name'])
+
+        plotname = "{}.Lfrac_zoom.png".format(spCF_name)
+        self.logger.debug("Making {}".format(plotname))
+        pl_nfo['output_data']['plots']['zoom']['Lfrac'] = plotname
+        plot_lin_frac(x, y0, pdat, linear_pol, totalprof, totallin, linear_pol_rms, os.path.join(work_dir, plotname),
+                      psr['name'], plot_windows=plot_windows)
+
+        plotname = "{}.Cfrac_full.png".format(spCF_name)
+        self.logger.debug("Making {}".format(plotname))
+        pl_nfo['output_data']['plots']['full']['Cfrac'] = plotname
+        plot_cir_frac(x, y0, pdat, cir_rms, totalprof, os.path.join(work_dir, plotname), psr['name'])
+
+        plotname = "{}.Cfrac_zoom.png".format(spCF_name)
+        pl_nfo['output_data']['plots']['zoom']['Cfrac'] = plotname
+        self.logger.debug("Making {}".format(plotname))
+        plot_cir_frac(x, y0, pdat, cir_rms, totalprof, os.path.join(work_dir, plotname), psr['name'],
+                      plot_windows=plot_windows)
+
+
+        return dat

@@ -30,18 +30,20 @@ def run_MTSP():
     parser.add_argument("-i", "--psrinfo", default=MTSP_settings['psrinfo'], help="Pulsar info file")
     parser.add_argument("-I", "--input-root", default=MTSP_settings['inputroot'], help="Input data root file")
     parser.add_argument("-t", "--threads", type=int, default=MTSP_settings['threads'], help="Number of threads")
+    parser.add_argument("-N", "--pulse-bundle-size", type=int, default=MTSP_settings['pulse_bundle_size'], help="Number of pulses per bundle")
     parser.add_argument("--batdir", default=MTSP_settings['batdir'], help="directory for batch file creation")
     parser.add_argument("--exec-all", action='store_true', help="execute the pipeline on all")
     parser.add_argument("--exec-id", help="execute only on specific observation ID")
     parser.add_argument("--skip-fold", action='store_true', help="Skip stage 1 of pipeline")
-    parser.add_argument("--skip-single", action='store_true', help="Skip stage 1 and 2 of pipeline")
+    parser.add_argument("--skip-single", action='store_true', help="Skip stage 2 of pipeline")
+    parser.add_argument("--skip-plot", action='store_true', help="Skip stage 3 of pipeline")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
     args = parser.parse_args()
     mtsp_script = os.path.abspath(sys.argv[0])
 
-    logging.basicConfig(format='%(asctime)s %(levelname)s:%(message)s', level=logging.INFO, datefmt='%H:%M:%S')
+    logging.basicConfig(format='%(asctime)s %(levelname)s:%(message)s', level=logging.INFO, datefmt='%Y%m%d-%H:%M:%S')
     logger = logging.getLogger()
     if args.verbose:
         logger.setLevel(logging.DEBUG)
@@ -50,7 +52,8 @@ def run_MTSP():
     proc = MTSP(workdir=args.workdir, \
                 outdir=args.outdir, \
                 logger=logger, \
-                threads=args.threads)
+                threads=args.threads,\
+                pulse_bundle_size=args.pulse_bundle_size)
 
     logger.info("MTSP version {} date {}".format(proc.version, proc.updated))
 
@@ -83,6 +86,8 @@ def run_MTSP():
             do_fold = False
         if args.skip_single:
             do_single = False
+        if args.skip_plot:
+            do_plot = False
 
         obsn = obslist
         if not args.exec_id is None:
@@ -94,14 +99,21 @@ def run_MTSP():
         if do_fold:
             nfos = proc.process_fold(obsn)
         else:
-            nfos = proc.get_fold_nfo(obsn)
+            nfos = proc.get_nfos(obsn, stage='fold')
+
         if do_single:
-            proc.process_single(nfos)
+            nfos = proc.process_single(nfos)
+        else:
+            nfos = proc.get_nfos(obsn,stage='single')
+
+        if do_plot:
+            proc.process_plots(nfos)
 
     else:
         # WE will create batch scripts
         opts = []
         opts.extend(["--outdir", args.outdir])
+        opts.extend(["-N", "{}".format(args.pulse_bundle_size)])
         opts.extend(["--workdir", "${JOBFS}"])
         if (args.skip_fold):
             opts.extend(["--skip-fold"])
@@ -118,6 +130,7 @@ def run_MTSP():
         launchfile = os.path.join(batdir, "launch.sh")
         with open(launchfile, "w") as launch:
             for obs in obslist:
+                our_opts=list(opts)
                 jobid = "mtsp_{}".format(obs['uid'])
                 n_sf = len(obs['bands'][0]['sf_files'])
                 job_file_name = os.path.join(batdir, "{}.bash".format(jobid))
@@ -152,7 +165,7 @@ def run_MTSP():
                     job_file.write("#SBATCH --cpus-per-task={} \n".format(nthread))
                     job_file.write("echo {}".format(os.path.join(batdir, jobid + ".out")))
                     job_file.write(
-                        "srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, opts, obs['uid'], jsonfile,
+                        "srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, our_opts, obs['uid'], jsonfile,
                                                                            nthread))
 
         logger.info("Created jobs.")

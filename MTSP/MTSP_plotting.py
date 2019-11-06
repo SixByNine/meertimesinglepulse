@@ -1,0 +1,274 @@
+import numpy as np
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+
+
+def wrap(phase):
+    phase = phase%1.0
+    return phase
+
+def inwindow(phase,ws,we):
+    if ws < we:
+        return phase >= ws and phase < we
+    else:
+        return phase >= ws or phase < we
+
+def make_plot_windows(on_regions):
+    plot_windows = []
+    for region in on_regions:
+        width = region[1] - region[0]
+
+        w_start = region[0] - 0.4 * width
+        w_end = region[1] + 0.4 * width
+
+        found = False
+        for w in plot_windows:
+            if inwindow(wrap(w_start), wrap(w[0]), wrap(w[1])):
+                # The window start is in the other window
+                found = True
+                # extend the old window rather than make a new one.
+                w[1] = w_end
+                break
+            if inwindow(wrap(w_end), wrap(w[0]), wrap(w[1])):
+                # The window start is in the other window
+                found = True
+                # extend the old window rather than make a new one.
+                w[0] = w_start
+                break
+
+        if not found:
+            plot_windows.append([w_start, w_end])
+
+    # plot_windows.append([-0.1,0.1])
+    plot_windows = np.array(plot_windows, dtype=np.float64)
+
+    for w in plot_windows:
+        while w[1] < w[0]:
+            w[1] += 1.0
+
+        while np.amin(w) > 1.0:
+            w -= 1.0
+        while np.amin(w) < -0.5:
+            w += 1.0
+
+
+
+    return plot_windows
+
+
+def do_plot(plot_fn, plot_windows,*args, **kwargs):
+    if plot_windows is None:
+        f, (a0, a1) = plt.subplots(2, 1, gridspec_kw={'height_ratios': [3, 1]}, sharex=True)
+        f.tight_layout()
+        f.subplots_adjust(hspace=0, top=0.9)
+        a0.set_xlim(0,1)
+        a1.tick_params(labelleft=False)
+        plot_fn(a0,a1,*args, **kwargs)
+    else:
+        nwindow = len(plot_windows)
+        f, axs = plt.subplots(2, nwindow, gridspec_kw={'height_ratios': [3, 1]})
+        f.tight_layout()
+        f.subplots_adjust(hspace=0, wspace=0.1, top=0.9)
+        iw = 0
+        for w in plot_windows:
+            if nwindow > 1:
+                a0 = axs[0][iw]
+                a1 = axs[1][iw]
+            else:
+                a0 = axs[0]
+                a1 = axs[1]
+
+            a0.tick_params(labelbottom=False)
+
+            a1.tick_params(labelleft=False)
+
+            if iw > 0:
+                a0.tick_params(labelleft=False)
+
+            plot_fn(a0,a1, *args, **kwargs)
+
+            a0.set_xlim(w[0], w[1])
+            a1.set_xlim(w[0], w[1])
+
+            iw += 1
+    return f,a0,a1
+
+def plot_position_angle(x,y0, pa, lin, lin_rms, totalprof, totallin, totalcirc, plotname, psrname, plot_windows=None):
+
+    pa = pa.copy()
+    lin = lin.copy()
+    nsub,nbin = pa.shape
+    pac = np.zeros((pa.shape[0], pa.shape[1], 3))
+    pa -= -90.0
+    pa /= 180.0
+
+
+    pac = matplotlib.cm.hsv(pa)
+
+    lin -= lin_rms
+    lin /= 5*lin_rms
+    lin[lin<0]=0.0
+    lin[lin>1]=1.0
+    pac[:, :, 3] = lin
+
+    def f(a0,a1):
+        a0.imshow(pac, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a1.plot(x, totallin, color='red')
+        a1.plot(x, totalcirc, color='blue', alpha=0.7)
+        a1.plot(x, totalprof[0], color='k', alpha=0.7)
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+def plot_lin_frac(x,y0, data, lin, totalprof, totallin, lin_rms, plotname, psrname, plot_windows=None):
+    nsub,npol,nbin = data.shape
+    lin_f=lin/data[:,0,:]
+    linc=matplotlib.cm.plasma(lin_f)
+    linc[np.abs(lin_f) < 3*np.abs(lin_rms/data[:,0,:]),3]=0
+    totalfrac = totallin/totalprof[0]
+    totalfrac[np.abs(totalfrac) < 3*np.abs(lin_rms/totalprof[0])] = 0
+    def f(a0,a1):
+        a0.imshow(linc, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a1.plot(x,totalfrac,color='darkred')
+        a1.plot(x,totallin/np.amax(totallin),color='red',alpha=0.4)
+        a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
+        a1.set_ylim(0.002,1)
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+def plot_cir_frac(x,y0, data, cir_rms, totalprof, plotname, psrname, plot_windows=None):
+    nsub,npol,nbin = data.shape
+    cir = np.abs(data[:,3,:])
+    totalcir = np.abs(totalprof[3])
+    cir_f=cir/data[:,0,:]
+    circ=matplotlib.cm.plasma(cir_f)
+    circ[np.abs(cir_f) < 3*np.abs(cir_rms/data[:,0,:]),3]=0
+    totalfrac = totalcir/totalprof[0]
+    totalfrac[np.abs(totalfrac) < 3*np.abs(cir_rms/totalprof[0])] = 0
+    def f(a0,a1):
+        a0.imshow(circ, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a1.plot(x,totalfrac,color='darkblue')
+        a1.plot(x,totalcir/np.amax(totalcir),color='blue',alpha=0.4)
+        a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
+        a1.set_ylim(0.002,1)
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_windows=None):
+    nsub,npol,nbin = data.shape
+    if ipol==0:
+        cmap=plt.get_cmap('magma')
+        vmin = np.amin(data[:,ipol,:])
+        vmax = np.amax(data[:,ipol,:])
+    else:
+        cmap=plt.get_cmap('coolwarm')
+        vmax = max(np.amax(data[:,ipol,:]), -np.amin(data[:,ipol,:]))
+        vmin = -vmax
+
+    def f(a0,a1):
+        a0.imshow(data[:, ipol, :], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, y0 + 0, y0 + nsub],vmax=vmax, vmin=vmin)
+        color='k'
+        if ipol==1:
+            color='purple'
+        if ipol==2:
+            color='orange'
+        if ipol==3:
+            color='blue'
+        a1.plot(x, totalprof[ipol],color=color)
+        if not ipol == 0:
+            a1.plot(x, totalprof[0],color='k')
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+def plot_pulse_intensity_hist(dat,plotname,psrname,plot_windows=None):
+    npulse, npol, nbin = dat.shape
+
+    totalprof = np.mean(dat,axis=0)
+
+    cmap=plt.get_cmap("copper")
+
+    nhist = int(npulse / 5.0)
+    if nhist < 10:
+        nhist = 10
+    if nhist > 100:
+        nhist = 100
+
+    hist_bins = np.linspace(0, np.amax(dat), nhist+1,endpoint=True)
+    intensity_histogram = np.zeros((nbin, nhist))
+    for ibin in range(nbin):
+        intensity_histogram[ibin] = np.histogram(dat[:, 0, ibin], bins=hist_bins)[0]
+        intensity_histogram[ibin] /= np.amax(intensity_histogram[ibin])
+
+    padded = np.pad(intensity_histogram.T, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+    totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
+    # The X-axis of the plot in phase
+    x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+
+    def f(a0,a1):
+        a0.imshow(padded, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
+        a1.plot(x, totalprof[0], color='k')
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+def plot_pulse_pa_hist(dat,plotname,psrname,plot_windows=None):
+    npulse, npol, nbin = dat.shape
+
+    totalprof = np.mean(dat,axis=0)
+
+    cmap=plt.get_cmap("viridis")
+
+    nhist = int(npulse / 5.0)
+    if nhist < 10:
+        nhist = 10
+    if nhist > 100:
+        nhist = 100
+
+    pa = 0.5 * np.rad2deg(np.arctan2(dat[:, 2, :], dat[:, 1, :]))
+
+    hist_bins = np.linspace(-90, 90, nhist+1,endpoint=True)
+    pa_histogram = np.zeros((nbin, nhist))
+    for ibin in range(nbin):
+        pa_histogram[ibin] = np.histogram(pa[:, ibin], bins=hist_bins)[0]
+
+    padded = np.pad(pa_histogram.T, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+    totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
+    # The X-axis of the plot in phase
+    x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+
+    def f(a0,a1):
+        a0.imshow(padded, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, -90,90])
+        a1.plot(x, totalprof[0], color='k')
+        a1.plot(x, totalprof[1], color='purple')
+        a1.plot(x, totalprof[2], color='orange')
+        a1.plot(x, totalprof[3], color='b')
+
+    fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+

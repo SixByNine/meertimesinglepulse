@@ -2,6 +2,7 @@ import os
 import subprocess
 
 import numpy as np
+import scipy.interpolate as interp
 import psrchive
 
 
@@ -236,3 +237,38 @@ def make_new_predictor(ar,work_dir,logger):
     os.unlink(os.path.join(work_dir,"tmp.eph"))
 
     return pred
+
+
+
+def debaseline(dat, mask):
+    nsub, nband, npol, nbin = dat.shape
+    for iband in range(nband):
+        for ipol in range(npol):
+            dat[:,iband,ipol,:] = spline_smooth(dat[:,iband,ipol,:],mask)
+
+
+
+def spline_smooth(dat, mask):
+    nsub,nbin=dat.shape
+    flat = np.reshape(dat,(-1))
+    x = np.linspace(0,nsub,nbin*nsub,endpoint=False)
+    fullmask = np.tile(mask,nsub)
+    nspline=nsub*1
+    spline_width = nsub/nspline/2.0
+    xy = []
+    wy = []
+    y = []
+    for i in range(nspline+1):
+        ctr=nsub*i/nspline
+        reg=np.logical_and(x>ctr-spline_width, x<ctr+spline_width)
+        mmm = np.logical_and(fullmask,reg)
+        if np.sum(mmm) > nbin*spline_width/2.0:
+            y.append(np.mean(flat[mmm]))
+            xy.append(np.mean(x[mmm]))
+            wy.append(np.sqrt(np.sum(mmm))/np.std(flat[mmm]))
+    spline=interp.UnivariateSpline(xy,y,w=wy)
+    return np.reshape(flat-spline(x),(nsub,nbin))
+
+
+
+
