@@ -157,7 +157,7 @@ def plot_cir_frac(x,y0, data, cir_rms, totalprof, plotname, psrname, plot_window
     def f(a0,a1):
         a0.imshow(circ, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
         a1.plot(x,totalfrac,color='darkblue')
-        a1.plot(x,totalcir/np.amax(totalcir),color='blue',alpha=0.4)
+        a1.plot(x,totalcir/np.amax(totalprof[0]),color='blue',alpha=0.4)
         a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
         a1.set_ylim(0.002,1)
 

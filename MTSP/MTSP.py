@@ -2,8 +2,6 @@
 from __future__ import print_function, division
 
 import numpy as np
-import matplotlib
-import matplotlib.pyplot as plt
 
 import datetime
 import shutil
@@ -120,7 +118,6 @@ def run_MTSP():
         if (args.skip_single):
             opts.extend(["--skip-single"])
 
-        opts = " ".join(opts)
         batdir = os.path.join(args.batdir, datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S"))
         os.makedirs(batdir)
         jsonfile = os.path.join(batdir, "obslist.json")
@@ -149,6 +146,7 @@ def run_MTSP():
                 disk_size = np.ceil(
                     10e-3 * max(min(n_sf * pulses_per_sf_file, proc.pulses_per_block), 2 * pulses_per_sf_file))
 
+                our_opts = " ".join(our_opts)
                 logger.info(
                         "Creating Job {} ({} sf files, walltime={:02d}:{:02d}, disk={:.0f} GB, threads={})".format(jobid, n_sf, hours_walltime, mins_walltime,disk_size,nthread))
                 launch.write("sbatch {} # walltime={}:{}\n".format(job_file_name, hours_walltime, mins_walltime))

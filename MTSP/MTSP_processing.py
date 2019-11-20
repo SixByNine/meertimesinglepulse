@@ -646,11 +646,14 @@ class MTSP:
         nsub, npol, nband, nbin = dat.shape
         self.logger.debug("Initial dat     shape = {}".format(dat.shape))
         debaseline(dat, offmask)
+
         # There should be no bands, but sum anyway just in case
         dat = np.mean(dat, axis=2)  # sub, pol, band, bin
         if bin_scrunch > 1:
             # do a scrunch
             dat = np.mean(dat.reshape(nsub, npol, -1, bin_scrunch), axis=3)
+
+        nsub, npol, nbin = dat.shape
         # Wrap the data to make it possible to plot over the edge.
         pdat = np.pad(dat, pad_width=((0, 0), (0, 0), (nbin, nbin)), mode='wrap')
         # The X-axis of the plot in phase
@@ -663,6 +666,7 @@ class MTSP:
         self.logger.debug("Final x         shape = {}".format(x.shape))
         position_angle = 0.5 * np.rad2deg(np.arctan2(pdat[:, 2, :], pdat[:, 1, :]))
         linear_pol = np.sqrt(np.power(pdat[:, 2, :], 2) + np.power(pdat[:, 1, :], 2))
+
         linear_pol -= np.mean(linear_pol[:, :nbin][:, offmask])
         linear_pol_rms = np.std(linear_pol[:, :nbin][:, offmask])
         cir_rms = np.std(pdat[:, 3, :nbin][:, offmask])
