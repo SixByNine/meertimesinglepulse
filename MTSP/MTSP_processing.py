@@ -13,7 +13,7 @@ import multiprocessing
 
 from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline
+    install_ephemeris, print_args, debaseline, get_snr
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, plot_pulse_intensity_hist, plot_pulse_pa_hist
 
@@ -27,8 +27,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "0.98"
-        self.updated = "2019-11-06"
+        self.version = "0.99"
+        self.updated = "2019-11-24"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -200,6 +200,13 @@ class MTSP:
             on_regions, off_regions = mask_to_windows(on, off)
             pl_nfo['windows'] = {'on': on_regions.tolist(), 'off': off_regions.tolist()}
             pl_nfo['zap_chans'] = channel_mask.tolist()
+
+            snr = get_snr(avTCz, std)
+            tobs = avTCz.integration_length()
+            npulse = tobs / psr['info']['period']
+            pl_nfo['snr'] = snr
+            pl_nfo['snr_per_pulse'] = snr/np.sqrt(npulse)
+
 
             # 6. Export results
 
@@ -571,19 +578,14 @@ class MTSP:
             pulses_per_bundle = nsub
 
 
-            phases = np.linspace(0, 1, nbin, endpoint=False)
-            offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
 
-            if len(offwindows) > 1:
-                for i in offwindows[1:]:
-                    offmask = np.logical_or(windows_to_mask(offwindows[i] - wrap_phase, phases))
 
             plot_windows = make_plot_windows(onwindows - wrap_phase)
             totalw = 0
             for w in plot_windows:
                 totalw += w[1] - w[0]
 
-            prefer_bins = np.ceil(64 / totalw)
+            prefer_bins = np.ceil(32 / totalw)
 
             # todo - Add signal-to-noise test in here
             # Needs S/N estimate from fold part I think.
@@ -595,16 +597,35 @@ class MTSP:
 
             bin_scrunch = max(int(np.floor(nbin / prefer_bins)), 1)
 
+            if 'snr_per_pulse' in pl_nfo:
+                snr_per_bin = pl_nfo['snr_per_pulse'] / np.sqrt(totalw*nbin/bin_scrunch)
+                self.logger.info("bins={:.0f}, snr per pulse = {:.2f}, per bin = {:.2f}".format(prefer_bins,pl_nfo['snr_per_pulse'],snr_per_bin))
+                while snr_per_bin > 3 and bin_scrunch > 1:
+                    bin_scrunch /= 2
+                    snr_per_bin = pl_nfo['snr_per_pulse'] / np.sqrt(totalw*nbin/bin_scrunch)
+                    prefer_bins *= 2
+                    self.logger.info("bins={:.0f}, snr per pulse = {:.2f}, per bin = {:.2f}".format(prefer_bins,pl_nfo['snr_per_pulse'],snr_per_bin))
+
             nwindow = len(plot_windows)
-            self.logger.info("Make plots with {} windows and {} bins".format(nwindow, nbin / bin_scrunch))
             self.logger.info("bscrunch by {}".format(bin_scrunch))
+
+            phases = np.linspace(0, 1, nbin/bin_scrunch, endpoint=False)
+            offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
+
+            if len(offwindows) > 1:
+                for i in offwindows[1:]:
+                    offmask = np.logical_or(windows_to_mask(offwindows[i] - wrap_phase, phases))
+
+
 
             data_list=[]
             max_plot_pulses=10000
-
+            self.logger.info("Make plots with {} windows and {} bins".format(nwindow, nbin / bin_scrunch))
             for i in range(len(spCF_files)):
                 data_list.append(self.plot_one_pulse(i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
                                                      spCF_files, work_dir, wrap_phase))
+
+            self.logger.info("Individual plots made".format(nwindow, nbin / bin_scrunch))
             dat = np.concatenate(data_list,axis=0) # Join in subint axis
 
             plotname = "{}.I_hist.png".format(utc)
@@ -619,6 +640,7 @@ class MTSP:
             # Write out data
             output_dir = os.path.join(pl_nfo['output_root'], 'plots')
 
+            self.logger.info("Copy out {} => {}".format(work_dir,output_dir))
             if os.path.isdir(output_dir):
                 shutil.rmtree(output_dir)
 
@@ -641,6 +663,10 @@ class MTSP:
         spCF = psrchive.Archive_load(os.path.join(single_data_dir, spCF_name))
         # First, rotate phase to put the wraps at the edge
         spCF.rotate_phase(wrap_phase)
+
+        spCF.fscrunch()
+        if bin_scrunch > 1:
+            spCF.bscrunch(int(bin_scrunch))
         # Now we work on the data
         dat = spCF.get_data()
         nsub, npol, nband, nbin = dat.shape
@@ -649,11 +675,7 @@ class MTSP:
 
         # There should be no bands, but sum anyway just in case
         dat = np.mean(dat, axis=2)  # sub, pol, band, bin
-        if bin_scrunch > 1:
-            # do a scrunch
-            dat = np.mean(dat.reshape(nsub, npol, -1, bin_scrunch), axis=3)
 
-        nsub, npol, nbin = dat.shape
         # Wrap the data to make it possible to plot over the edge.
         pdat = np.pad(dat, pad_width=((0, 0), (0, 0), (nbin, nbin)), mode='wrap')
         # The X-axis of the plot in phase

@@ -31,6 +31,18 @@ def apply_basis_correction(archive):
     corr.calibrate(archive)
 
 
+def get_snr(archive,std):
+    psf = psrchive.ProfileShiftFit()
+    _archive = psrchive.Archive_new_Archive('psrfits')
+    _archive.copy(archive)
+    _archive.fscrunch()
+    _archive.tscrunch()
+    _archive.pscrunch()
+    psf.set_standard(std.get_Integration(0).get_Profile(0,0))
+    psf.set_Profile(_archive.get_Integration(0).get_Profile(0,0))
+    snr = psf.get_snr()
+    return snr
+
 def clean_firststage(archive,std):
     """
     Clean the archive using a standard template. Look for deviations from the standard in each channel.
