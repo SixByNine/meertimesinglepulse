@@ -583,12 +583,11 @@ class MTSP:
             plot_windows = make_plot_windows(onwindows - wrap_phase)
             totalw = 0
             for w in plot_windows:
+                self.logger.info("Plot window: {} -> {}".format(w[0],w[1]))
                 totalw += w[1] - w[0]
 
             prefer_bins = np.ceil(32 / totalw)
 
-            # todo - Add signal-to-noise test in here
-            # Needs S/N estimate from fold part I think.
             bin_scrunch = int(np.floor(nbin / prefer_bins))
             if bin_scrunch > 1:
                 # Might want to bscrunch a bit...
@@ -597,6 +596,7 @@ class MTSP:
 
             bin_scrunch = max(int(np.floor(nbin / prefer_bins)), 1)
 
+            # Here we use the S/N computed earlier to determine if the scrunching is really needed.
             if 'snr_per_pulse' in pl_nfo:
                 snr_per_bin = pl_nfo['snr_per_pulse'] / np.sqrt(totalw*nbin/bin_scrunch)
                 self.logger.info("bins={:.0f}, snr per pulse = {:.2f}, per bin = {:.2f}".format(prefer_bins,pl_nfo['snr_per_pulse'],snr_per_bin))
@@ -636,6 +636,10 @@ class MTSP:
             pl_nfo['output_data']['plots']['other']['pa_hist'] = [plotname]
             plot_pulse_pa_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
 
+            # Save 'dat' file
+            datname="{}.npz".format(utc)
+            pl_nfo['output_data']['plots']['dat'] = [datname]
+            np.savez_compressed(os.path.join(work_dir,datname),dat=dat)
 
             # Write out data
             output_dir = os.path.join(pl_nfo['output_root'], 'plots')

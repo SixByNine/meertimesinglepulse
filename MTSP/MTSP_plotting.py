@@ -25,18 +25,32 @@ def make_plot_windows(on_regions):
 
         found = False
         for w in plot_windows:
+            if inwindow(wrap(w_start), wrap(w[0]), wrap(w[1])) and inwindow(wrap(w_end), wrap(w[0]), wrap(w[1])):
+                # This window is entirely contained within an existing window, so do nothing
+                found=True
+                break
+
+            # Maybe the start or end is in an existing window?
             if inwindow(wrap(w_start), wrap(w[0]), wrap(w[1])):
                 # The window start is in the other window
                 found = True
                 # extend the old window rather than make a new one.
                 w[1] = w_end
-                break
+
             if inwindow(wrap(w_end), wrap(w[0]), wrap(w[1])):
                 # The window start is in the other window
                 found = True
                 # extend the old window rather than make a new one.
                 w[0] = w_start
-                break
+
+            # Test other way around
+            if inwindow(wrap(w[0]), wrap(w_start), wrap(w_end)):
+                found = True
+                w[0] = w_start
+
+            if inwindow(wrap(w[1]), wrap(w_start), wrap(w_end)):
+                found = True
+                w[1] = w_end
 
         if not found:
             plot_windows.append([w_start, w_end])
