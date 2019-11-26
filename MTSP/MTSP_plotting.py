@@ -216,8 +216,10 @@ def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_wind
 
 
 def plot_autocorr(dat,plotname,psrname,plot_windows=None):
-    npulse, npol, nbin = dat.shape
+    nsub, npol, nbin = dat.shape
     totalprof = np.mean(dat,axis=0)
+
+    cmap=plt.get_cmap("PuRd")
 
     I = dat[:,0,:]
     CC = np.zeros_like(I)
@@ -234,7 +236,7 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     def f(a0, a1):
-        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, npulse//2-1])
+        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nsub//2-1])
         a1.plot(x, totalprof[0], color='k')
 
     fig, a0, a1 = do_plot(f, plot_windows)

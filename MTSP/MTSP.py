@@ -207,7 +207,9 @@ def read_psr_override(file, psrinfo, key='dm'):
         with open(file) as f:
             for line in f:
                 e = line.split()
-                psrinfo[e[0]] = {key: float(e[1]), '{}_override'.format(key): 'Yes'}
+                if e[0] in psrinfo:
+                    psrinfo[e[0]][key]=float(e[1])
+                    psrinfo[e[0]]['{}_override'.format(key)] = 'Yes'
     return psrinfo
 
 class in_data:

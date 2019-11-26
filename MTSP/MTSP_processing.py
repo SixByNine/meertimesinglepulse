@@ -89,7 +89,7 @@ class MTSP:
             shutil.copy(psr['ephemeris'], ephemeris)
             shutil.copy(psr['template'], template)
 
-            if psr['info']['override_dm'] == "Yes":
+            if psr['info']['dm_override'] == "Yes":
                 self.logger.info("Override DM to {}".format(psr['info']['dm']))
                 override_dm(ephemeris,psr['info']['dm'])
 
@@ -342,7 +342,7 @@ class MTSP:
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
             shutil.copy(psr['ephemeris'], ephemeris)
 
-            if psr['info']['override_dm'] == "Yes":
+            if psr['info']['dm_override'] == "Yes":
                 self.logger.info("Override DM to {}".format(psr['info']['dm']))
                 override_dm(ephemeris,psr['info']['dm'])
 
