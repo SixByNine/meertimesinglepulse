@@ -31,6 +31,22 @@ def apply_basis_correction(archive):
     corr.calibrate(archive)
 
 
+def override_dm(parfile, dm):
+    par=[]
+    with open(parfile) as f:
+        for line in f:
+            e=line.split()
+            if e[0].startswith("DM"):
+                pass
+            else:
+                par.append(line)
+    par.append("DM {}      # OVERRIDE\n".format(dm))
+    with open(parfile,'w') as f:
+        f.write("".join(par))
+
+
+
+
 def get_snr(archive,std):
     psf = psrchive.ProfileShiftFit()
     _archive = psrchive.Archive_new_Archive('psrfits')

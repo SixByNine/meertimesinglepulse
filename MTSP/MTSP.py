@@ -22,10 +22,13 @@ def run_MTSP():
     parser.add_argument("-w", "--workdir", default=MTSP_settings['wrkdir'], help="Scratch directory for working")
     parser.add_argument("-O", "--outdir", default=MTSP_settings['outdir'], help="Output root directory")
     parser.add_argument("-p", "--psr", default="J", help="filter by pulsar name")
+    parser.add_argument("-L", "--psrlist", default=None, help="filter by pulsar name using a list")
     parser.add_argument("-u", "--utc", default="2", help="filter by observation UTC")
     parser.add_argument("-T", "--stddir", default=MTSP_settings['stddir'], help="Template directory")
     parser.add_argument("-E", "--ephdir", default=MTSP_settings['ephdir'], help="Ephemeris directory")
     parser.add_argument("-i", "--psrinfo", default=MTSP_settings['psrinfo'], help="Pulsar info file")
+    parser.add_argument("--dm-override", default=MTSP_settings['dm_override'], help="Pulsar DM override file")
+    parser.add_argument("--rm-override", default=MTSP_settings['rm_override'], help="Pulsar RM override file")
     parser.add_argument("-I", "--input-root", default=MTSP_settings['inputroot'], help="Input data root file")
     parser.add_argument("-t", "--threads", type=int, default=MTSP_settings['threads'], help="Number of threads")
     parser.add_argument("-N", "--pulse-bundle-size", type=int, default=MTSP_settings['pulse_bundle_size'], help="Number of pulses per bundle")
@@ -57,8 +60,21 @@ def run_MTSP():
 
     if args.inputfile is None:
         psrinfo = read_psr_info(args.psrinfo)
+        read_psr_override(args.dm_override, psrinfo, key='dm')
+        read_psr_override(args.rm_override, psrinfo, key='rm')
         dat = in_data(logger)
-        dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc)
+        if args.psrlist is None:
+            dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc)
+        else:
+            logger.info("Scanning for list of pulsars {}".format(args.psrlist))
+            psrlist=[]
+            with open(args.psrlist) as f:
+                for line in f:
+                    e=line.split()
+                    psrlist.append(e[0])
+            logger.info("Found {} pulsars in list".format(len(psrlist)))
+            for psr in psrlist:
+                dat.scan_directory(args.input_root, psrmask=psr, utcmask=args.utc)
         dat.fill_psr_dict(template_dir=args.stddir, \
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
@@ -183,9 +199,16 @@ def read_psr_info(file):
     with open(file) as f:
         for line in f:
             e = line.split()
-            psrinfo[e[0]] = {'period': float(e[2]), 'dm': float(e[3]), 'rm': float(e[4])}
+            psrinfo[e[0]] = {'period': float(e[2]), 'dm': float(e[3]), 'rm': float(e[4]), 'dm_override': 'no', 'rm_override': 'no'}
     return psrinfo
 
+def read_psr_override(file, psrinfo, key='dm'):
+    if os.path.exists(file):
+        with open(file) as f:
+            for line in f:
+                e = line.split()
+                psrinfo[e[0]] = {key: float(e[1]), '{}_override'.format(key): 'Yes'}
+    return psrinfo
 
 class in_data:
     def __init__(self, logger):

@@ -13,9 +13,10 @@ import multiprocessing
 
 from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr
+    install_ephemeris, print_args, debaseline, get_snr, override_dm
 
-from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, plot_pulse_intensity_hist, plot_pulse_pa_hist
+from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
+    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
@@ -27,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "0.99"
-        self.updated = "2019-11-24"
+        self.version = "1.00"
+        self.updated = "2019-11-26"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -87,6 +88,10 @@ class MTSP:
 
             shutil.copy(psr['ephemeris'], ephemeris)
             shutil.copy(psr['template'], template)
+
+            if psr['info']['override_dm'] == "Yes":
+                self.logger.info("Override DM to {}".format(psr['info']['dm']))
+                override_dm(ephemeris,psr['info']['dm'])
 
             std = psrchive.Archive_load(template)
             std.pscrunch()
@@ -336,6 +341,10 @@ class MTSP:
 
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
             shutil.copy(psr['ephemeris'], ephemeris)
+
+            if psr['info']['override_dm'] == "Yes":
+                self.logger.info("Override DM to {}".format(psr['info']['dm']))
+                override_dm(ephemeris,psr['info']['dm'])
 
             onwindows = pl_nfo['windows']['on']
             offwindows = pl_nfo['windows']['off']
@@ -619,11 +628,13 @@ class MTSP:
 
 
             data_list=[]
-            max_plot_pulses=10000
+            max_plots=10000/self.pulse_bundle_size
             self.logger.info("Make plots with {} windows and {} bins".format(nwindow, nbin / bin_scrunch))
             for i in range(len(spCF_files)):
                 data_list.append(self.plot_one_pulse(i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
                                                      spCF_files, work_dir, wrap_phase))
+                if i >= max_plots:
+                    break
 
             self.logger.info("Individual plots made".format(nwindow, nbin / bin_scrunch))
             dat = np.concatenate(data_list,axis=0) # Join in subint axis
@@ -635,6 +646,11 @@ class MTSP:
             plotname = "{}.pa_hist.png".format(utc)
             pl_nfo['output_data']['plots']['other']['pa_hist'] = [plotname]
             plot_pulse_pa_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
+            plotname = "{}.autocorr.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['autocorr'] = [plotname]
+            plot_autocorr(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
 
             # Save 'dat' file
             datname="{}.npz".format(utc)
@@ -714,7 +730,6 @@ class MTSP:
         self.logger.debug("Making {}".format(plotname))
         plot_position_angle(x, y0, position_angle, linear_pol, linear_pol_rms, totalprof, totallin, totalprof[3],
                             os.path.join(work_dir, plotname), psr['name'])
-
 
 
         plotname = "{}.pa_zoom.png".format(spCF_name)

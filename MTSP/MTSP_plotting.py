@@ -3,6 +3,8 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+import scipy.signal as sig
+
 
 
 def wrap(phase):
@@ -207,6 +209,35 @@ def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_wind
             a1.plot(x, totalprof[0],color='k')
 
     fig,a0,a1 = do_plot(f,plot_windows)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+def plot_autocorr(dat,plotname,psrname,plot_windows=None):
+    npulse, npol, nbin = dat.shape
+    totalprof = np.mean(dat,axis=0)
+
+    I = dat[:,0,:]
+    CC = np.zeros_like(I)
+    for i in range(nbin):
+        CC[:, i] = sig.correlate(I[:, i], I[:, i], mode='same')
+
+    CC /= CC[nsub//2]
+
+    CC = CC[nsub//2+1:]
+
+    padded = np.pad(CC, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+    totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
+
+    x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+
+    def f(a0, a1):
+        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, npulse//2-1])
+        a1.plot(x, totalprof[0], color='k')
+
+    fig, a0, a1 = do_plot(f, plot_windows)
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)
