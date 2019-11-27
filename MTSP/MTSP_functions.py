@@ -159,6 +159,18 @@ def get_avg_power(ar,windows):
     return np.array(power)
 
 
+def align_template(ar,std):
+    scr = ar.clone()
+    scr.fscrunch()
+    scr.tscrunch()
+    sprof = scr.get_Integration(0).get_Profile(0,0)
+    stdprof = std.get_Integration(0).get_Profile(0,0)
+    psf = psrchive.ProfileShiftFit()
+    psf.set_standard(stdprof)
+    psf.set_Profile(sprof)
+    shift = psf.get_shift()[0]
+    std.rotate_phase(-shift)
+
 def get_onoff(clean,std):
     scr = clean.clone()
     scr.fscrunch()
@@ -176,7 +188,7 @@ def get_onoff(clean,std):
     tmpl -= np.amin(tmpl)
     tmpl /= np.amax(tmpl)
     offpulse = tmpl < 0.01
-    onpulse  = tmpl > 0.05
+    onpulse  = tmpl > 0.03
 
     return onpulse,offpulse
 

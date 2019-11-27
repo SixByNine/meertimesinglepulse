@@ -2,9 +2,9 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-
 import scipy.signal as sig
-
+import os
+from PIL import Image
 
 
 def wrap(phase):
@@ -73,10 +73,86 @@ def make_plot_windows(on_regions):
 
     return plot_windows
 
+def plot_folded_archive(data, template, flo,fhi, zap_chans, ipol, plotname,psrname, plot_windows=None):
+    npol,nchan,nbin = data.shape
 
-def do_plot(plot_fn, plot_windows,*args, **kwargs):
+    badm = np.zeros(nchan,dtype=np.bool)
+    for i in zap_chans:
+        badm[i] = True
+    goodm = np.logical_not(badm)
+
+    fdat = data[ipol,:,:]
+    totalI=np.mean(data[0,goodm,:],axis=0)
+    totalQ=np.mean(data[1,goodm,:],axis=0)
+    totalU=np.mean(data[2,goodm,:],axis=0)
+    totalV=np.mean(data[3,goodm,:],axis=0)
+
+    padded = np.pad(fdat, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+    totalI = np.pad(totalI, pad_width=(nbin,nbin), mode='wrap')
+    totalQ = np.pad(totalQ, pad_width=(nbin,nbin), mode='wrap')
+    totalU = np.pad(totalU, pad_width=(nbin,nbin), mode='wrap')
+    totalV = np.pad(totalV, pad_width=(nbin,nbin), mode='wrap')
+
+    tnbin=len(template)
+    templateI = np.pad(template, pad_width=(tnbin,tnbin), mode='wrap')
+    templateI -= np.amin(templateI)
+    templateI /= np.amax(templateI)
+
+
+    rng =  (np.amax(totalI) - np.amin(totalI))
+    templateI *= rng
+    templateI += np.amin(totalI) + 0.2*rng
+
+    if ipol == 0:
+        cmap=plt.get_cmap("plasma")
+        gcmap=plt.get_cmap("gray")
+    else:
+        cmap=plt.get_cmap("coolwarm")
+        gcmap=plt.get_cmap("binary")
+
+    cc = cmap(padded)
+
+    vmax = np.amax(padded[goodm])
+    vmin = np.amin(padded[goodm])
+    if ipol > 0:
+        vmax = max(vmax,-vmin)
+        vmin = min(-vmax, vmin)
+        padded[badm] = (np.abs(padded[badm])-vmax)/2.0
+    cc[goodm] = cmap((padded[goodm]-vmin)/(vmax-vmin))
+
+#    vmax = np.amax(padded[badm])
+#    vmin = np.amin(padded[badm])
+#    if ipol > 0:
+#        vmax = max(vmax,-vmin)
+#        vmin = min(-vmax, vmin)
+    cc[badm] = gcmap((padded[badm]-vmin)/(vmax-vmin))
+
+
+    x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+    tx = np.linspace(-1, 2, 3 * tnbin, endpoint=False)
+
+    def f(a0,a1):
+        a0.imshow(cc, aspect='auto', origin='lower', extent=[-1, 2, flo,fhi])
+        a1.plot(x, totalV, color='blue', alpha=0.7)
+        a1.plot(x, totalQ, color='purple',alpha=0.7)
+        a1.plot(x, totalU, color='orange', alpha=0.7)
+        a1.plot(x, totalI, color='k', alpha=0.7)
+        a1.plot(tx, templateI, color='gray')
+
+    fig,a0,a1 = do_plot(f,plot_windows=plot_windows,figsize=(6,12))
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname,transparent=False)
+    plt.close(fig)
+
+
+
+
+
+
+def do_plot(plot_fn, plot_windows=None, figsize=(6,6),*args, **kwargs):
     if plot_windows is None:
-        f, (a0, a1) = plt.subplots(2, 1, gridspec_kw={'height_ratios': [3, 1]}, sharex=True)
+        f, (a0, a1) = plt.subplots(2, 1, gridspec_kw={'height_ratios': [3, 1]}, sharex=True,figsize=figsize)
         f.tight_layout()
         f.subplots_adjust(hspace=0, top=0.9)
         a0.set_xlim(0,1)
@@ -84,7 +160,7 @@ def do_plot(plot_fn, plot_windows,*args, **kwargs):
         plot_fn(a0,a1,*args, **kwargs)
     else:
         nwindow = len(plot_windows)
-        f, axs = plt.subplots(2, nwindow, gridspec_kw={'height_ratios': [3, 1]})
+        f, axs = plt.subplots(2, nwindow, gridspec_kw={'height_ratios': [3, 1]},figsize=figsize)
         f.tight_layout()
         f.subplots_adjust(hspace=0, wspace=0.1, top=0.9)
         iw = 0
@@ -318,4 +394,11 @@ def plot_pulse_pa_hist(dat,plotname,psrname,plot_windows=None):
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)
     plt.close(fig)
+
+
+def squash_images(work_dir,imglist):
+    for filename in imglist:
+        img = Image.open(os.path.join(work_dir,filename))
+        im2 = img.convert('RGB').convert('P', palette=Image.ADAPTIVE)
+        im2.save(os.path.join(work_dir,filename), format='PNG')
 

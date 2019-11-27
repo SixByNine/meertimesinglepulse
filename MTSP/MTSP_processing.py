@@ -13,10 +13,10 @@ import multiprocessing
 
 from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr, override_dm
+    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
-    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr
+    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.00"
-        self.updated = "2019-11-26"
+        self.version = "1.01"
+        self.updated = "2019-11-27"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -162,6 +162,8 @@ class MTSP:
             apply_basis_correction(avT)
             pl_nfo['calibration'] = "BasisCorrection"
 
+            avT.convert_state(b"Stokes")
+
             self.logger.info("RFI Clean (stage 1)")
             # 2. Initial cleaning
             clean_input = avT.clone()
@@ -224,6 +226,9 @@ class MTSP:
             pl_nfo['output_data']['fold'] = {}
             pl_nfo['output_data']['fold']['avT'] = os.path.relpath(avT_name, work_dir)
             pl_nfo['output_data']['fold']['avTCz'] = os.path.relpath(avTCz_name, work_dir)
+
+            pl_nfo['output_data']['fold']['template'] = os.path.relpath(template, work_dir)
+            pl_nfo['output_data']['fold']['ephemeris'] = os.path.relpath(ephemeris, work_dir)
 
             if os.path.isdir(output_dir):
                 self.logger.info("Removing old output directory")
@@ -587,8 +592,6 @@ class MTSP:
             pulses_per_bundle = nsub
 
 
-
-
             plot_windows = make_plot_windows(onwindows - wrap_phase)
             totalw = 0
             for w in plot_windows:
@@ -625,7 +628,53 @@ class MTSP:
                 for i in offwindows[1:]:
                     offmask = np.logical_or(windows_to_mask(offwindows[i] - wrap_phase, phases))
 
+            # Plot folded archive
 
+
+            avTCz = pl_nfo['output_data']['fold']['avTCz']
+            fold_data_dir = os.path.join(pl_nfo['output_root'], 'fold')
+            ar=psrchive.Archive_load(os.path.join(fold_data_dir,avTCz))
+            ar.dedisperse()
+            ar.defaraday()
+            ar.remove_baseline()
+            ar.rotate_phase(wrap_phase)
+
+            ar.tscrunch()
+
+            freq_lo = ar.get_centre_frequency() - ar.get_bandwidth() / 2.0
+            freq_hi = ar.get_centre_frequency() + ar.get_bandwidth() / 2.0
+
+            dat=ar.get_data()[0,:,:,:]
+
+            tmplt = pl_nfo['output_data']['fold']['template']
+            tmplt_ar=psrchive.Archive_load(os.path.join(fold_data_dir,tmplt))
+            tmplt_ar.tscrunch()
+            tmplt_ar.fscrunch()
+
+            align_template(ar,tmplt_ar)
+            tmplt_dat = tmplt_ar.get_data()[0,0,0,:]
+
+            zap_chans = np.array(pl_nfo['zap_chans']).astype(int)
+
+            # def plot_folded_archive(data, template, flo, fhi, zap_chans, ipol, plotname, psrname, plot_windows=None):
+
+
+            pol_label = ["I", "Q", "U", "V", "pa", "Lfrac"]
+            for i in range(4):
+                plotname = "{}.F_{}_full.png".format(utc,pol_label[i])
+                pl_nfo['output_data']['plots']['full']['Fstack_{}'.format(pol_label[i])] = [plotname]
+                plot_folded_archive(dat,tmplt_dat,freq_lo,freq_hi,zap_chans,i,os.path.join(work_dir, plotname),psr['name'])
+
+                plotname = "{}.F_{}_zoom.png".format(utc,pol_label[i])
+                pl_nfo['output_data']['plots']['zoom']['Fstack_{}'.format(pol_label[i])] = [plotname]
+                plot_folded_archive(dat,tmplt_dat,freq_lo,freq_hi,zap_chans,i,os.path.join(work_dir, plotname),psr['name'],plot_windows=plot_windows)
+
+
+
+
+
+
+            # Plot single pulses
 
             data_list=[]
             max_plots=10000/self.pulse_bundle_size
@@ -651,6 +700,15 @@ class MTSP:
             pl_nfo['output_data']['plots']['other']['autocorr'] = [plotname]
             plot_autocorr(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
 
+
+            self.logger.info("Compress images")
+            # compress pictures
+            imglist=[]
+            for type in pl_nfo['output_data']['plots']:
+                for tt in pl_nfo['output_data']['plots'][type]:
+                    self.logger.info("{} {} {}".format(type,tt,pl_nfo['output_data']['plots'][type][tt]))
+                    imglist.extend(pl_nfo['output_data']['plots'][type][tt])
+            squash_images(work_dir,imglist)
 
             # Save 'dat' file
             datname="{}.npz".format(utc)
@@ -726,37 +784,37 @@ class MTSP:
 
 
         plotname = "{}.pa_full.png".format(spCF_name)
-        pl_nfo['output_data']['plots']['full']['pa'] = plotname
+        pl_nfo['output_data']['plots']['full']['pa'].append(plotname)
         self.logger.debug("Making {}".format(plotname))
         plot_position_angle(x, y0, position_angle, linear_pol, linear_pol_rms, totalprof, totallin, totalprof[3],
                             os.path.join(work_dir, plotname), psr['name'])
 
 
         plotname = "{}.pa_zoom.png".format(spCF_name)
-        pl_nfo['output_data']['plots']['zoom']['pa'] = plotname
+        pl_nfo['output_data']['plots']['zoom']['pa'].append(plotname)
         self.logger.debug("Making {}".format(plotname))
         plot_position_angle(x, y0, position_angle, linear_pol, linear_pol_rms, totalprof, totallin, totalprof[3],
                             os.path.join(work_dir, plotname), psr['name'], plot_windows=plot_windows)
 
         plotname = "{}.Lfrac_full.png".format(spCF_name)
-        pl_nfo['output_data']['plots']['full']['Lfrac'] = plotname
+        pl_nfo['output_data']['plots']['full']['Lfrac'].append(plotname)
         self.logger.debug("Making {}".format(plotname))
         plot_lin_frac(x, y0, pdat, linear_pol, totalprof, totallin, linear_pol_rms, os.path.join(work_dir, plotname),
                       psr['name'])
 
         plotname = "{}.Lfrac_zoom.png".format(spCF_name)
         self.logger.debug("Making {}".format(plotname))
-        pl_nfo['output_data']['plots']['zoom']['Lfrac'] = plotname
+        pl_nfo['output_data']['plots']['zoom']['Lfrac'].append(plotname)
         plot_lin_frac(x, y0, pdat, linear_pol, totalprof, totallin, linear_pol_rms, os.path.join(work_dir, plotname),
                       psr['name'], plot_windows=plot_windows)
 
         plotname = "{}.Cfrac_full.png".format(spCF_name)
         self.logger.debug("Making {}".format(plotname))
-        pl_nfo['output_data']['plots']['full']['Cfrac'] = plotname
+        pl_nfo['output_data']['plots']['full']['Cfrac'].append(plotname)
         plot_cir_frac(x, y0, pdat, cir_rms, totalprof, os.path.join(work_dir, plotname), psr['name'])
 
         plotname = "{}.Cfrac_zoom.png".format(spCF_name)
-        pl_nfo['output_data']['plots']['zoom']['Cfrac'] = plotname
+        pl_nfo['output_data']['plots']['zoom']['Cfrac'].append(plotname)
         self.logger.debug("Making {}".format(plotname))
         plot_cir_frac(x, y0, pdat, cir_rms, totalprof, os.path.join(work_dir, plotname), psr['name'],
                       plot_windows=plot_windows)

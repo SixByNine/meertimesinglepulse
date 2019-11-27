@@ -199,7 +199,7 @@ def read_psr_info(file):
     with open(file) as f:
         for line in f:
             e = line.split()
-            psrinfo[e[0]] = {'period': float(e[2]), 'dm': float(e[3]), 'rm': float(e[4]), 'dm_override': 'no', 'rm_override': 'no'}
+            psrinfo[e[0]] = {'period': float(e[2]), 'dm': float(e[3]), 'rm': float(e[4]), 'dm_override': 'No', 'rm_override': 'No'}
     return psrinfo
 
 def read_psr_override(file, psrinfo, key='dm'):
