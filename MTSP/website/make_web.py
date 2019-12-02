@@ -29,6 +29,8 @@ for jf in jsonfiles:
         histplot="missing.png"
         corplot="missing.png"
         paplot="missing.png"
+
+        vstr = "{}/{}/{}".format(plnfo['version']['stage1'],plnfo['version']['stage2'],plnfo['version']['stage3'])
         if 'I_hist' in plnfo['output_data']['plots']['other']:
             histplot=os.path.join(root,plnfo['output_data']['plots']['other']['I_hist'][0])
         if 'pa_hist' in plnfo['output_data']['plots']['other']:
@@ -41,7 +43,7 @@ for jf in jsonfiles:
             bands.append(b['name'])
 
         bandname = "+".join(bands)
-        obsinfo={'utc':utc, 'bandname':bandname, 'firstplot':firstplot, 'paplot': paplot, 'histplot': histplot, 'corplot': corplot}
+        obsinfo={'utc':utc, 'bandname':bandname, 'firstplot':firstplot, 'paplot': paplot, 'histplot': histplot, 'corplot': corplot, 'versions':vstr}
 
         if psr in names:
             observations[psr].insert(0,obsinfo)

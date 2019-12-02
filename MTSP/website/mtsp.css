@@ -9,6 +9,10 @@
 }
 
 
+.superlong {
+    height:10000em;
+}
+
 img.tiny {
     width:150px;
 }
@@ -23,13 +27,64 @@ img.normal {
 #psrlist li {
 }
 
-#psrlist li li :hover {
-    background-color: gray;
-    cursor: pointer;
-}
 
 #psrlist img {
-    vertical-align: middle;
+    display: inline-block;
+}
+
+.pulseblock {
+    float:left;
+    border: solid 1px gray;
+    margin: 1px 1px 1px 1px;
+    padding: 1px 1px 1px 1px;
+
 }
 
 
+
+.placeholder {
+    width: 150px;
+    height: 150px;
+    display: inline-block;
+    background-color: gray;
+}
+
+.opttitle {
+    font-weight: bold;
+}
+
+#utc {
+    display: inline;
+}
+#psr {
+    display: inline;
+}
+
+#block {
+    float:left;
+    clear: both;
+}
+#fstack,
+#sum {
+    border: solid 1px gray;
+    margin: 1px 1px 1px 1px;
+    padding: 1px 1px 1px 1px;
+    float:left;
+    clear: both;
+}
+
+
+
+#data {
+    display: inline-block;
+    border: solid 1px gray;
+    margin: 1px 1px 1px 1px;
+    padding: 1px 1px 1px 1px;
+}
+
+#controls {
+    display: inline-block;
+    border: solid 1px gray;
+    margin: 1px 1px 1px 1px;
+    padding: 1px 1px 1px 1px;
+}

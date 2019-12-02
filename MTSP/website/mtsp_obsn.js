@@ -14,6 +14,8 @@ $(document).ready(function() {
 
 var root;
 var imgsize;
+var zoom;
+var showplots;
 
 var img_types = {
 'I':       {'name': 'Stokes I', 'have':false, 'zoomable':true, 'section': 'block'},
@@ -34,10 +36,14 @@ var img_types = {
 
 
 function loadmenu_obs(psrname, obsn, tgt) {
-    li=$("<li></li>");
-    li.on('click', function() {
-        window.location.href="?psr="+psrname+"&utc="+obsn['utc']+"&freq="+obsn['bandname'];
-    });
+    li=$("<a><div class='obsinfo_menu'><span class='utc'>"+obsn['utc']+"</span> <span class='freq'>"+obsn['bandname']+"</span> <span class='ver'>("+obsn['versions']+")</span></div></a>");
+    li.attr('href',"?psr="+psrname+"&utc="+obsn['utc']+"&freq="+obsn['bandname']);
+
+
+    var pl0=$("<div class='placeholder'></div>");
+    var pl1=$("<div class='placeholder'></div>");
+    var pl2=$("<div class='placeholder'></div>");
+    var pl3=$("<div class='placeholder'></div>");
     var img3 = $('<img src='+obsn['firstplot']+'>');
     var img0 = $('<img src='+obsn['histplot']+'>');
     var img1 = $('<img src='+obsn['paplot']+'>');
@@ -50,15 +56,21 @@ function loadmenu_obs(psrname, obsn, tgt) {
     img1.hide()
     img2.hide()
     img3.hide()
-    img0.on('load', function() {$(this).show();})
-    img1.on('load', function() {$(this).show();})
-    img2.on('load', function() {$(this).show();})
-    img3.on('load', function() {$(this).show();})
+    img0.on('load', function() {pl0.hide(); $(this).show();})
+    img1.on('load', function() {pl1.hide(); $(this).show();})
+    img2.on('load', function() {pl2.hide(); $(this).show();})
+    img3.on('load', function() {pl3.hide(); $(this).show();})
     img0.appendTo(li);
+    pl0.appendTo(li);
     img1.appendTo(li);
+    pl1.appendTo(li);
     img2.appendTo(li);
+    pl2.appendTo(li);
     img3.appendTo(li);
-    li.appendTo(tgt);
+    pl3.appendTo(li);
+    listitem = $("<li></li>")
+    li.appendTo(listitem);
+    listitem.appendTo(tgt);
 }
 
 function loadmenu() {
@@ -80,35 +92,89 @@ function loadmenu() {
                 list.appendTo(li);
                 li.appendTo(psrlist);
             }
+            $("#pageroot").removeClass("superlong");
         });
     });
 }
 
 function setup_radio() {
-  imgsize=Cookies.get('imgsize');
-  if (imgsize===undefined){
-    imgsize='small';
-  }
-  $("input[name=imgsize]").removeAttr('checked');
-  $("input[name=imgsize][value="+imgsize+"]").prop('checked',true);
+    imgsize=Cookies.get('imgsize');
+    if (imgsize===undefined){
+        imgsize='small';
+    }
+    $("input[name=imgsize]").removeAttr('checked');
+    $("input[name=imgsize][value="+imgsize+"]").prop('checked',true);
 
-  $("input[name=imgsize]").on('change', function() {
-    imgsize=this.value;
+    $("input[name=imgsize]").on('change', function() {
+        imgsize=this.value;
+        set_plot_size();
+    });
     set_plot_size();
-  });
-  set_plot_size();
-  $('img').show();
+    $('img').show();
 
 
+    zoom=Cookies.get('zoom');
+    if (zoom===undefined){
+        zoom='zoom';
+    }
+    $("input[name=imgzoom]").removeAttr('checked');
+    $("input[name=imgzoom][value="+zoom+"]").prop('checked',true);
+    $("input[name=imgzoom]").on('change', function() {
+        zoom=this.value;
+        set_plot_shown();
+    });
 
+
+    showplots=Cookies.get('showplots');
+    try{
+        showplots=JSON.parse(showplots);
+    } catch (err) {
+        showplots = {'I':true, 'Fstack_I': true, 'pa_hist':true, 'I_hist':true, 'autocorr': true};
+    }
+
+    for (p in img_types ){
+        if (! (p in showplots)) {
+            showplots[p] = false;
+        }
+        box=$('<input id="sel_'+p+'">');
+        box.attr('name',p);
+        box.attr('type','checkbox');
+        box.prop('checked',showplots[p])
+        box.on('change', function() {
+            showplots[this.name] = $(this).is(':checked');
+            set_plot_shown();
+        });
+
+        lab=$('<label>'+img_types[p]['name']+'</label>');
+        lab.attr('for',"sel_"+p);
+        sec = $('#ctrl_show_'+img_types[p]['section']);
+        sec.append(box);
+        sec.append(lab);
+    }
+
+
+    set_plot_shown();
 
 }
 
+function set_plot_shown() {
+    Cookies.set('zoom',zoom);
+    Cookies.set('showplots',JSON.stringify(showplots));
+    $("#plots img").hide();
+    for (p in showplots) {
+        if (showplots[p]) {
+            $("#plots img.other."+p).show();
+            $("#plots img."+zoom+"."+p).show();
+        }
+    }
+}
+
 function set_plot_size() {
-  $('#plots img').removeClass('normal');
-  $('#plots img').removeClass('tiny');
-  $('#plots img').removeClass('small');
-  $('#plots img').addClass(imgsize);
+    Cookies.set('imgsize',imgsize);
+    $('#plots img').removeClass('normal');
+    $('#plots img').removeClass('tiny');
+    $('#plots img').removeClass('small');
+    $('#plots img').addClass(imgsize);
 }
 
 function loadpsr(psr, utc, freq) {
@@ -134,22 +200,22 @@ function loadjson(data, textStatus, jqXHR ) {
     for (ktype in plots) {
         type=plots[ktype];
         if (ktype in img_types){
-          for (kplot in type) {
-              plot=type[kplot];
-              var img = $('<img>');
-              img.attr('src',root+plot);
-              img.addClass(ktype);
-              img.addClass('zoom')
-              img.hide();
-              img_types[ktype]['have']=true;
-              if (img_types[ktype]['section']=='block'){
-                while(blocks.length <= kplot){
-                  blocks.push($("<div class='pulseblock'></div>"));
+            for (kplot in type) {
+                plot=type[kplot];
+                var img = $('<img>');
+                img.attr('src',root+plot);
+                img.addClass(ktype);
+                img.addClass('zoom')
+                img.hide();
+                img_types[ktype]['have']=true;
+                if (img_types[ktype]['section']=='block'){
+                    while(blocks.length <= kplot){
+                        blocks.push($("<div class='pulseblock'></div>"));
+                    }
+                    blocks[kplot].append(img);
+                } else {
+                    $('div#'+img_types[ktype]['section']).append(img);
                 }
-                blocks[kplot].append(img);
-              } else {
-                $('div#'+img_types[ktype]['section']).append(img);
-              }
             }
         }
     }
@@ -157,53 +223,60 @@ function loadjson(data, textStatus, jqXHR ) {
     for (ktype in plots) {
         type=plots[ktype];
         if (ktype in img_types){
-          for (kplot in type) {
-              plot=type[kplot];
-              var img = $('<img>');
-              img.attr('src',root+plot);
-              img.addClass(ktype);
-              img.addClass('full')
-              img.hide();
-              img_types[ktype]['have']=true;
-              if (img_types[ktype]['section']=='block'){
-                while(blocks.length <= kplot){
-                  blocks.push($("<div class='pulseblock'></div>"));
+            for (kplot in type) {
+                plot=type[kplot];
+                var img = $('<img>');
+                img.attr('src',root+plot);
+                img.addClass(ktype);
+                img.addClass('full')
+                img.hide();
+                img_types[ktype]['have']=true;
+                if (img_types[ktype]['section']=='block'){
+                    while(blocks.length <= kplot){
+                        blocks.push($("<div class='pulseblock'></div>"));
+                    }
+                    blocks[kplot].append(img);
+                } else {
+                    $('div#'+img_types[ktype]['section']).append(img);
                 }
-                blocks[kplot].append(img);
-              } else {
-                $('div#'+img_types[ktype]['section']).append(img);
-              }
-          }
+            }
         }
     }
     plots=data['output_data']['plots']['other'];
     for (ktype in plots) {
         type=plots[ktype];
         if (ktype in img_types){
-          for (kplot in type) {
-              plot=type[kplot];
-              var img = $('<img>');
-              img.attr('src',root+plot);
-              img.addClass(ktype);
-              img.addClass('other')
-              img.hide();
-              img_types[ktype]['have']=true;
-              if (img_types[ktype]['section']=='block'){
-                while(blocks.length <= kplot){
-                  blocks.push($("<div class='pulseblock'></div>"));
+            for (kplot in type) {
+                plot=type[kplot];
+                var img = $('<img>');
+                img.attr('src',root+plot);
+                img.addClass(ktype);
+                img.addClass('other')
+                img.hide();
+                img_types[ktype]['have']=true;
+                if (img_types[ktype]['section']=='block'){
+                    while(blocks.length <= kplot){
+                        blocks.push($("<div class='pulseblock'></div>"));
+                    }
+                    blocks[kplot].append(img);
+                } else {
+                    $('div#'+img_types[ktype]['section']).append(img);
                 }
-                blocks[kplot].append(img);
-              } else {
-                $('div#'+img_types[ktype]['section']).append(img);
-              }
-          }
+            }
         }
     }
     for (b in blocks){
-      $('div#block').append(blocks[b]);
+        $('div#block').append(blocks[b]);
     }
     setup_radio();
+
+    $('#ozstarpath').html(data['output_root'])
+    var ln = $('<a>'+data['output_data']['plots']['dat']+'</a>')
+    ln.attr('href',root+data['output_data']['plots']['dat']);
+    ln.prop('download',data['output_data']['plots']['dat']);
+    $('#numpydata').append(ln);
     $('#content').show();
+    $("#pageroot").removeClass("superlong");
 }
 
 function make_plnfo_table(data) {

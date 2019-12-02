@@ -1,20 +1,36 @@
-<h2 id="psr"></h2>
-<h2 id="utc"></h2>
-
-<div id="controls">
-  <input type='radio' id='bigimg' name='imgsize' value='normal'><label for='bigimg'>Large</label>
-  <input type='radio' id='medimg' name='imgsize' value='small'><label for='medimg'>Medium</label>
-  <input type='radio' id='smlimg' name='imgsize' value='tiny'><label for='smlimg'>Small</label>
+<div>
+    <h1 id="psr"></h1>
+    <h2 id="utc"></h2>
 </div>
 
-<div id="blarg"></div>
+<div id='data'>
+    <p>OZSTAR path: <span id='ozstarpath'></span></p>
+    <p>Download pulses: <span id='numpydata'></span></p>
+</div>
 
-<div id="jsonpath"></div>
-<div id="rawjson"></div>
+<div id="controls">
+    <div id='ctrl_imgsize'><span class='opttitle'>Plot size:</span>
+        <input type='radio' id='bigimg' name='imgsize' value='normal'><label for='bigimg'>Large</label>
+        <input type='radio' id='medimg' name='imgsize' value='small'><label for='medimg'>Medium</label>
+        <input type='radio' id='smlimg' name='imgsize' value='tiny'><label for='smlimg'>Small</label>
+    </div>
+    <div id='ctrl_zoom'><span class='opttitle'>X-axis span:</span>
+        <input type='radio' id='zoom' name='imgzoom' value='zoom'><label for='zoom'>Zoom</label>
+        <input type='radio' id='nozoom' name='imgzoom' value='full'><label for='nozoom'>Full</label>
+    </div>
+
+    <div id='ctrl_show'>
+        <span class='opttitle'>Select plots to display</span>
+        <div id='ctrl_show_sum'><span class='opttitle'>&nbsp;&nbsp;&nbsp;Summary plots:</span></div>
+        <div id='ctrl_show_fstack'><span class='opttitle'>&nbsp;&nbsp;&nbsp;Fstack plots:</span></div>
+        <div id='ctrl_show_block'><span class='opttitle'>&nbsp;&nbsp;&nbsp;SP plots:</span></div>
+    </div>
+</div>
+
 <div id="plnfo"> <table> </table></div>
 <div id="obsinfo"><table></table></div>
 <div id='plots'>
-<div id='sum'></div>
-<div id='fstack'></div>
-<div id='block'></div>
+    <div id='sum'></div>
+    <div id='fstack'></div>
+    <div id='block'></div>
 </div>
