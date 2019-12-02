@@ -1,0 +1,35 @@
+
+
+
+#jsonpath {
+    display: none;
+}
+#rawjson {
+    display: none;
+}
+
+
+img.tiny {
+    width:150px;
+}
+
+img.small {
+    width:300px;
+}
+img.normal {
+    width:600px;
+}
+
+#psrlist li {
+}
+
+#psrlist li li :hover {
+    background-color: gray;
+    cursor: pointer;
+}
+
+#psrlist img {
+    vertical-align: middle;
+}
+
+
