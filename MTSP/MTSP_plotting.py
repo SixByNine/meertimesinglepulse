@@ -308,8 +308,9 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
     CC = CC[nsub//2+1:]
 
     nlag = CC.shape[0]
-    if nlag > 200:
-        CC = CC[:200]
+    if nlag > 100:
+        nlag=100
+        CC = CC[:nlag]
 
     padded = np.pad(CC, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
     totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
@@ -317,7 +318,7 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     def f(a0, a1):
-        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nsub//2-1])
+        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nlag])
         a1.plot(x, totalprof[0], color='k')
 
     fig, a0, a1 = do_plot(f, plot_windows)
