@@ -174,6 +174,7 @@ def align_template(ar,std):
 def get_onoff(clean,std):
     scr = clean.clone()
     scr.fscrunch()
+    scr.dedisperse() # Need to dedisperse to inf. freq, otherwise things move.
     std = std.clone()
     sprof = scr.get_Integration(0).get_Profile(0,0)
     stdprof = std.get_Integration(0).get_Profile(0,0)
@@ -199,6 +200,9 @@ def apply_channel_mask(archive,channel_mask):
 
 
 def clean_secondstage(archive,offpulse):
+    archive = archive.clone()
+    archive.dedisperse() # Needs to be dedispersed to make the windows make sense.
+
     data = archive.get_data()[0,0,:,:]
 
     stat = np.std(data[:,offpulse],axis=1)
