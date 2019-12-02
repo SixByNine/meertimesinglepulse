@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.01"
-        self.updated = "2019-11-27"
+        self.version = "1.03"
+        self.updated = "2019-12-02"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -156,6 +156,7 @@ class MTSP:
                 avT = psrchive.Archive_load(avT_name)
 
             outband = "+".join(band_names)
+            pl_nfo['bandname']=outband
 
             # 1.2 Calibrate (currently only pac -XP basis corrections)
             self.logger.info("Calibration (only basis correction)")

@@ -297,7 +297,8 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
 
     cmap=plt.get_cmap("PuRd")
 
-    I = dat[:,0,:]
+    I = np.array(dat[:,0,:])
+    I -= np.mean(I,axis=0)
     CC = np.zeros_like(I)
     for i in range(nbin):
         CC[:, i] = sig.correlate(I[:, i], I[:, i], mode='same')
