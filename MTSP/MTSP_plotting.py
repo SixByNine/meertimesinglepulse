@@ -307,8 +307,8 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
 
     CC = CC[nsub//2+1:]
 
-    np = CC.shape[0]
-    if np > 200:
+    nlag = CC.shape[0]
+    if nlag > 200:
         CC = CC[:200]
 
     padded = np.pad(CC, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
