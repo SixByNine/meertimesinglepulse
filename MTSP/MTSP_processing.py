@@ -16,7 +16,7 @@ from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_win
     install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
-    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images
+    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.05"
-        self.updated = "2019-12-02"
+        self.version = "1.06"
+        self.updated = "2019-12-03"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -697,10 +697,9 @@ class MTSP:
             pl_nfo['output_data']['plots']['other']['pa_hist'] = [plotname]
             plot_pulse_pa_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
 
-            plotname = "{}.autocorr.png".format(utc)
-            pl_nfo['output_data']['plots']['other']['autocorr'] = [plotname]
-            plot_autocorr(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
-
+            plotname = "{}.lrfs.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['lrfs'] = [plotname]
+            plot_lrf_spec(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
 
             self.logger.info("Compress images")
             # compress pictures
