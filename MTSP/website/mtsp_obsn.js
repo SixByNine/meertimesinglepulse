@@ -32,6 +32,9 @@ var img_types = {
 'I_hist':  {'name': 'I Hist.','have':false, 'zoomable':false, 'section': 'sum'},
 'pa_hist': {'name': 'PA Hist.','have':false, 'zoomable':false, 'section': 'sum'},
 'autocorr':{'name': 'AutoCorr','have':false, 'zoomable':false, 'section': 'sum'},
+'lrfs':    {'name': 'FlucSpec','have':false, 'zoomable':false, 'section': 'sum'},
+'2dfs':    {'name': '2D-FlucSpec','have':false, 'zoomable':false, 'section': 'sum'},
+'ped':    {'name': 'Pulse Energy Dist','have':false, 'zoomable':false, 'section': 'sum'},
 };
 
 
@@ -129,7 +132,7 @@ function setup_radio() {
     try{
         showplots=JSON.parse(showplots);
     } catch (err) {
-        showplots = {'I':true, 'Fstack_I': true, 'pa_hist':true, 'I_hist':true, 'autocorr': true};
+        showplots = {'I':true, 'Fstack_I': true, 'pa_hist':true, 'I_hist':true, 'lrfs': true};
     }
 
     for (p in img_types ){

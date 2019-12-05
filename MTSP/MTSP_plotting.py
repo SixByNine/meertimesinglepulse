@@ -290,9 +290,82 @@ def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_wind
     plt.savefig(plotname)
     plt.close(fig)
 
+
+def plot_2dfs(dat,plotname,psrname):
+    nsub, npol, nbin = dat.shape
+
+    cmap=plt.get_cmap("BuGn")
+
+    I = np.array(dat[:,0,:])
+    I -= np.mean(I,axis=0)
+
+    nfft = max(1,int(np.round(nsub / 256.0)))
+
+    fftlen = int(np.floor(nsub / nfft))
+
+    I = I[:nfft*fftlen]
+
+    I = np.reshape(I, (nfft,fftlen,nbin))
+
+    CC = np.power(np.abs(np.fft.fft2(I)),2)
+    CC = np.sum(CC,axis=0)
+
+    CC = np.fft.fftshift(CC)
+
+    freq_X=np.fft.fftfreq(nbin, d = 1.0/nbin)
+
+    freq_Y=np.fft.fftfreq(fftlen)
+    freq_X = np.fft.fftshift(freq_X)
+
+    def f(a0, a1):
+        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[0],freq_Y[-1]])
+        a1.plot(freq_X, np.sum(CC,axis=0), color='k')
+
+    fig, a0, a1 = do_plot(f,plot_windows=[[freq_X[0],freq_X[-1]]])
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+
+
+
+def plot_ped(dat,plotname,psrname, onmask, offmask):
+    nsub, npol, nbin = dat.shape
+
+    offmask = offmask.copy()
+    onmask = onmask.copy()
+
+    i = np.arange(len(offmask))
+    while np.sum(onmask) < np.sum(offmask):
+        d = np.sum(offmask) - np.sum(onmask)
+        j = np.random.choice(i[offmask])
+        offmask[j] = False
+
+
+
+    onvals = np.mean(dat[:,0,onmask],axis=1)
+    offvals = np.mean(dat[:,0,offmask],axis=1)
+
+    fig = plt.figure(figsize=(6,6))
+    n,_,_ = plt.hist(onvals, color='k', alpha=0.7, density=True, bins='auto')
+    plt.hist(offvals, color='blue', alpha=0.7, density=True, bins='auto')
+    plt.xlabel("Pulse Intensity")
+    plt.ylabel("Density")
+    plt.ylim(0,np.amax(n)*2.0)
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname)
+    plt.close(fig)
+
+
+
 def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
     nsub, npol, nbin = dat.shape
-    totalprof = np.mean(dat,axis=0)
+
+    totalprof = np.mean(dat[:,0,:],axis=0)
+    total_sigma = np.std(dat[:,0,:],axis=0)
 
     cmap=plt.get_cmap("OrRd")
 
@@ -308,19 +381,27 @@ def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
     I = np.reshape(I, (nfft,fftlen,nbin))
 
     CC = np.power(np.abs(np.fft.rfft(I,axis=1)),2)
-    CC = np.sum(CC,axis=0)
+    CC = np.mean(CC,axis=0)
 
     freq=np.fft.rfftfreq(fftlen)
 
-    nlag = CC.shape[0]
+    mod_index = total_sigma/totalprof
+
     padded = np.pad(CC, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
     totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
+    mod_index = np.pad(mod_index, pad_width=(nbin,nbin), mode='wrap')
+
+    mod_mask = np.logical_and(mod_index < 5.0, mod_index > 0)
 
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
+    totalprof /= np.amax(totalprof) # Normalise for plotting against modulation index
+    mod_index /= 5.
+
     def f(a0, a1):
         a0.imshow(padded[1:,:], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
-        a1.plot(x, totalprof[0], color='k')
+        a1.plot(x, totalprof, color='k')
+        a1.plot(x[mod_mask], mod_index[mod_mask], color='gray',marker='.',ls='None')
 
     fig, a0, a1 = do_plot(f, plot_windows)
 

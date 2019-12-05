@@ -16,7 +16,7 @@ from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_win
     install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
-    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec
+    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.06"
-        self.updated = "2019-12-03"
+        self.version = "1.07"
+        self.updated = "2019-12-04"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -624,10 +624,15 @@ class MTSP:
 
             phases = np.linspace(0, 1, nbin/bin_scrunch, endpoint=False)
             offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
+            onmask = windows_to_mask(onwindows[0] - wrap_phase, phases)
 
             if len(offwindows) > 1:
-                for i in offwindows[1:]:
-                    offmask = np.logical_or(windows_to_mask(offwindows[i] - wrap_phase, phases))
+                for w in offwindows[1:]:
+                    offmask = np.logical_or(offmask,windows_to_mask(w - wrap_phase, phases))
+
+            if len(onwindows) > 1:
+                for w in onwindows[1:]:
+                    onmask = np.logical_or(onmask, windows_to_mask(w - wrap_phase, phases))
 
             # Plot folded archive
 
@@ -689,6 +694,14 @@ class MTSP:
             self.logger.info("Individual plots made".format(nwindow, nbin / bin_scrunch))
             dat = np.concatenate(data_list,axis=0) # Join in subint axis
 
+
+            # Pulse energy distribution
+
+
+            plotname = "{}.ped.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['ped'] = [plotname]
+            plot_ped(dat, os.path.join(work_dir, plotname), psr['name'], onmask, offmask)
+
             plotname = "{}.I_hist.png".format(utc)
             pl_nfo['output_data']['plots']['other']['I_hist'] = [plotname]
             plot_pulse_intensity_hist(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
@@ -700,6 +713,10 @@ class MTSP:
             plotname = "{}.lrfs.png".format(utc)
             pl_nfo['output_data']['plots']['other']['lrfs'] = [plotname]
             plot_lrf_spec(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
+            plotname = "{}.2dfs.png".format(utc)
+            pl_nfo['output_data']['plots']['other']['2dfs'] = [plotname]
+            plot_2dfs(dat, os.path.join(work_dir, plotname), psr['name'])
 
             self.logger.info("Compress images")
             # compress pictures
