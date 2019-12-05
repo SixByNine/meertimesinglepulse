@@ -349,8 +349,11 @@ def plot_ped(dat,plotname,psrname, onmask, offmask):
     offvals = np.mean(dat[:,0,offmask],axis=1)
 
     fig = plt.figure(figsize=(6,6))
-    n,_,_ = plt.hist(onvals, color='k', alpha=0.7, density=True, bins='auto')
-    plt.hist(offvals, color='blue', alpha=0.7, density=True, bins='auto')
+
+    edges = np.histogram_bin_edges(np.concatenate([onvals,offvals]),bins='auto')
+
+    n,_,_ = plt.hist(onvals, color='k', alpha=0.7, density=True, bins=edges)
+    plt.hist(offvals, color='blue', alpha=0.7, density=True, bins=edges)
     plt.xlabel("Pulse Intensity")
     plt.ylabel("Density")
     plt.ylim(0,np.amax(n)*2.0)

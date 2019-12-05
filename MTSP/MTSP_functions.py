@@ -31,6 +31,9 @@ def apply_basis_correction(archive):
     corr.calibrate(archive)
 
 
+def apply_polarisation_calibration(archive, jonesfile):
+    pass
+
 def override_dm(parfile, dm):
     par=[]
     with open(parfile) as f:
