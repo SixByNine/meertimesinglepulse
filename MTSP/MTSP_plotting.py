@@ -456,7 +456,7 @@ def plot_pulse_intensity_hist(dat,plotname,psrname,plot_windows=None):
 
     totalprof = np.mean(dat,axis=0)
 
-    cmap=plt.get_cmap("copper")
+    cmap=plt.get_cmap("pink")
 
     nhist = int(npulse / 5.0)
     if nhist < 10:
@@ -471,12 +471,14 @@ def plot_pulse_intensity_hist(dat,plotname,psrname,plot_windows=None):
         intensity_histogram[ibin] /= np.amax(intensity_histogram[ibin])
 
     padded = np.pad(intensity_histogram.T, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+
+
     totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
     # The X-axis of the plot in phase
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     def f(a0,a1):
-        a0.imshow(padded, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
+        a0.imshow(np.sqrt(padded), aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
         a1.plot(x, totalprof[0], color='k')
 
     fig,a0,a1 = do_plot(f,plot_windows)
