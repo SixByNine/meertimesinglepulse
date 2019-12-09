@@ -9,5 +9,6 @@ MTSP_settings['batdir'] = '/fred/oz005/search_processed/batch'
 MTSP_settings['psrinfo'] = '/home/mkeith/MTSP/psr.info'
 MTSP_settings['dm_override'] = '/home/mkeith/MTSP/psr.dm_override'
 MTSP_settings['rm_override'] = '/home/mkeith/MTSP/psr.rm_override'
+MTSP_settings['jones_index'] = '/home/mkeith/MTSP/jones.index'
 MTSP_settings['threads'] = 1
 MTSP_settings['pulse_bundle_size'] = 256

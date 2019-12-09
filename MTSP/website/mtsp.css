@@ -88,3 +88,23 @@ img.normal {
     margin: 1px 1px 1px 1px;
     padding: 1px 1px 1px 1px;
 }
+
+
+.imgcontainer {
+    position: relative;
+    text-align: center;
+    color: black;
+    display: inline-block;
+}
+
+.imglabel {
+    position: absolute;
+    top: 8px;
+    left: 16px;
+}
+
+h3 {
+    clear:both;
+    margin-bottom:0.2em;
+    margin-top:0.6em;
+}

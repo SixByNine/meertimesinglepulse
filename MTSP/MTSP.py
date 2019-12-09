@@ -3,13 +3,9 @@ from __future__ import print_function, division
 
 import numpy as np
 
-import datetime
-import shutil
-import psrchive
 import os, sys
-import shutil
 import logging
-import subprocess
+import datetime
 import json
 import argparse
 
@@ -26,6 +22,7 @@ def run_MTSP():
     parser.add_argument("-u", "--utc", default="2", help="filter by observation UTC")
     parser.add_argument("-T", "--stddir", default=MTSP_settings['stddir'], help="Template directory")
     parser.add_argument("-E", "--ephdir", default=MTSP_settings['ephdir'], help="Ephemeris directory")
+    parser.add_argument("-J", "--jonesidx", default=MTSP_settings['jones_index'], help="Jones calibration files index")
     parser.add_argument("-i", "--psrinfo", default=MTSP_settings['psrinfo'], help="Pulsar info file")
     parser.add_argument("--dm-override", default=MTSP_settings['dm_override'], help="Pulsar DM override file")
     parser.add_argument("--rm-override", default=MTSP_settings['rm_override'], help="Pulsar RM override file")
@@ -38,6 +35,7 @@ def run_MTSP():
     parser.add_argument("--skip-fold", action='store_true', help="Skip stage 1 of pipeline")
     parser.add_argument("--skip-single", action='store_true', help="Skip stage 2 of pipeline")
     parser.add_argument("--skip-plot", action='store_true', help="Skip stage 3 of pipeline")
+    parser.add_argument("--no-calibrate", action='store_true', help="Process even if no calibration can be done")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
@@ -78,6 +76,8 @@ def run_MTSP():
         dat.fill_psr_dict(template_dir=args.stddir, \
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
+
+        dat.fill_cal_info(args.jonesidx, args.no_calibrate)
 
         logger.info("Found {} observations to process".format(len(dat.observations)))
         obslist = dat.observations
@@ -212,6 +212,16 @@ def read_psr_override(file, psrinfo, key='dm'):
                     psrinfo[e[0]]['{}_override'.format(key)] = 'Yes'
     return psrinfo
 
+
+def parse_obsheader(hdrfile):
+    hdr={}
+    with open(hdrfile) as h:
+        for line in h:
+            e=line.split(maxsplit=2)
+            hdr[e[0]]=e[1]
+    return hdr
+
+
 class in_data:
     def __init__(self, logger):
         self.observations = []
@@ -223,6 +233,31 @@ class in_data:
             return True
         except ValueError:
             return False
+
+    def fill_cal_info(self, jones_index, no_cal):
+        t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
+        fn = np.loadtxt(jones_index,usecols=(0),dtype='str')
+        jonesfiles = []
+        for i in range(len(fn)):
+            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],fhi[i]))
+
+        good=[]
+        for o in self.observations:
+            cfreq = np.mean(np.array(o['bands']).astype(float))
+            o['jones'] = 'None'
+            time = datetime.datetime.strptime(o['utc'], "%Y-%m-%d-%H:%M:%S")
+            for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
+                if jf.matches(time, cfreq):
+                    o['jones'] = jf.filename
+                    break
+            if not no_cal and o['jones'] == 'None':
+                self.logger.warn("Discard {} - No calibration file".format(o['uid']))
+            else:
+                good.append(o)
+        self.observations = good
+
+
+
 
     def fill_psr_dict(self, template_dir, ephemeris_dir, psrinfo):
         def fpd(psrname):
@@ -258,7 +293,6 @@ class in_data:
         self.observations = good
 
     def scan_directory(self, directory, psrmask="J", utcmask="2"):
-
         # scan pulsar directores
         for pd in os.scandir(directory):
             if pd.is_dir() and pd.name.startswith(psrmask):
@@ -278,12 +312,29 @@ class in_data:
                                 for sf in os.scandir(bd.path):
                                     if sf.name.endswith(".sf"):
                                         sf_files.append(sf.path)
+                                    if sf.name == "obs.header":
+                                        observation['header'] = parse_obsheader(sf.path)
                                 if len(sf_files) > 0:
                                     observation['bands'].append({'name': "{:.0f}".format(float(bd.name)), \
                                                                  'sf_files': sorted(sf_files)})
                         if len(observation['bands']) > 0:
                             self.observations.append(observation)
 
+
+
+class jonesfile:
+    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.0):
+        self.filename=filename
+        self.time=time
+        self.mjd=mjd
+        self.f_lo = f_lo
+        self.f_hi = f_hi
+        self.time_post = 3600.0 * time_post
+        self.time_pre = 3600.0 * time_pre
+
+    def matches(self, time, cfreq):
+        delta_t = time - self.time
+        return -self.time_pre < delta_t < self.time_post and self.f_hi > cfreq > self.f_lo
 
 if __name__ == "__main__":
     run_MTSP()

@@ -7,6 +7,7 @@ $(document).ready(function() {
     if (psr===null || utc==null || freq==null) {
         loadmenu();
     } else {
+        freq = freq.replace(" ","+");
         psr = psr.replace(" ","+");
         loadpsr(psr,utc,freq);
     }
@@ -29,12 +30,12 @@ var img_types = {
 'Fstack_Q':{'name': 'Stokes Q','have':false, 'zoomable':true, 'section': 'fstack'},
 'Fstack_U':{'name': 'Stokes U','have':false, 'zoomable':true, 'section': 'fstack'},
 'Fstack_V':{'name': 'Stokes V','have':false, 'zoomable':true, 'section': 'fstack'},
+'ped':    {'name': 'Pulse Energy Dist','have':false, 'zoomable':false, 'section': 'sum'},
 'I_hist':  {'name': 'I Hist.','have':false, 'zoomable':false, 'section': 'sum'},
 'pa_hist': {'name': 'PA Hist.','have':false, 'zoomable':false, 'section': 'sum'},
 'autocorr':{'name': 'AutoCorr','have':false, 'zoomable':false, 'section': 'sum'},
 'lrfs':    {'name': 'FlucSpec','have':false, 'zoomable':false, 'section': 'sum'},
 '2dfs':    {'name': '2D-FlucSpec','have':false, 'zoomable':false, 'section': 'sum'},
-'ped':    {'name': 'Pulse Energy Dist','have':false, 'zoomable':false, 'section': 'sum'},
 };
 
 
@@ -113,7 +114,7 @@ function setup_radio() {
         set_plot_size();
     });
     set_plot_size();
-    $('img').show();
+    $('.imgcontainer').show();
 
 
     zoom=Cookies.get('zoom');
@@ -163,11 +164,11 @@ function setup_radio() {
 function set_plot_shown() {
     Cookies.set('zoom',zoom);
     Cookies.set('showplots',JSON.stringify(showplots));
-    $("#plots img").hide();
+    $("#plots .imgcontainer").hide();
     for (p in showplots) {
         if (showplots[p]) {
-            $("#plots img.other."+p).show();
-            $("#plots img."+zoom+"."+p).show();
+            $("#plots .imgcontainer.other."+p).show();
+            $("#plots .imgcontainer."+zoom+"."+p).show();
         }
     }
 }
@@ -205,19 +206,26 @@ function loadjson(data, textStatus, jqXHR ) {
         if (ktype in img_types){
             for (kplot in type) {
                 plot=type[kplot];
+                var con = $('<div></div>');
+                con.addClass('imgcontainer');
+                var lab = $('<div>'+img_types[ktype]['name']+'</div>');
+                lab.addClass('imglabel');
                 var img = $('<img>');
                 img.attr('src',root+plot);
-                img.addClass(ktype);
-                img.addClass('zoom')
-                img.hide();
+                con.addClass(ktype);
+                con.addClass('zoom');
+                con.hide();
                 img_types[ktype]['have']=true;
+                con.append(img);
+                con.append(lab);
+
                 if (img_types[ktype]['section']=='block'){
                     while(blocks.length <= kplot){
                         blocks.push($("<div class='pulseblock'></div>"));
                     }
-                    blocks[kplot].append(img);
+                    blocks[kplot].append(con);
                 } else {
-                    $('div#'+img_types[ktype]['section']).append(img);
+                    $('div#'+img_types[ktype]['section']).append(con);
                 }
             }
         }
@@ -228,19 +236,26 @@ function loadjson(data, textStatus, jqXHR ) {
         if (ktype in img_types){
             for (kplot in type) {
                 plot=type[kplot];
+                var con = $('<div></div>');
+                con.addClass('imgcontainer');
+                var lab = $('<div>'+img_types[ktype]['name']+'</div>');
+                lab.addClass('imglabel');
+
                 var img = $('<img>');
                 img.attr('src',root+plot);
-                img.addClass(ktype);
-                img.addClass('full')
-                img.hide();
+                con.addClass(ktype);
+                con.addClass('full');
+                con.hide();
                 img_types[ktype]['have']=true;
+                con.append(img);
+                con.append(lab);
                 if (img_types[ktype]['section']=='block'){
                     while(blocks.length <= kplot){
                         blocks.push($("<div class='pulseblock'></div>"));
                     }
-                    blocks[kplot].append(img);
+                    blocks[kplot].append(con);
                 } else {
-                    $('div#'+img_types[ktype]['section']).append(img);
+                    $('div#'+img_types[ktype]['section']).append(con);
                 }
             }
         }
@@ -251,19 +266,27 @@ function loadjson(data, textStatus, jqXHR ) {
         if (ktype in img_types){
             for (kplot in type) {
                 plot=type[kplot];
+                var con = $('<div></div>');
+                con.addClass('imgcontainer');
+                var lab = $('<div>'+img_types[ktype]['name']+'</div>');
+                lab.addClass('imglabel');
+
                 var img = $('<img>');
                 img.attr('src',root+plot);
-                img.addClass(ktype);
-                img.addClass('other')
-                img.hide();
+                con.addClass(ktype);
+                con.addClass('other')
+                con.hide();
                 img_types[ktype]['have']=true;
+                con.append(img);
+                con.append(lab);
+
                 if (img_types[ktype]['section']=='block'){
                     while(blocks.length <= kplot){
                         blocks.push($("<div class='pulseblock'></div>"));
                     }
-                    blocks[kplot].append(img);
+                    blocks[kplot].append(con);
                 } else {
-                    $('div#'+img_types[ktype]['section']).append(img);
+                    $('div#'+img_types[ktype]['section']).append(con);
                 }
             }
         }

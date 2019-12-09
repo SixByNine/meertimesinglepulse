@@ -8,7 +8,7 @@ import multiprocessing
 
 
 class class_process_one_pulse:
-    def __init__(self, channel_mask, bands, raw_pulses, work_dir, nchan_scrunch, ar):
+    def __init__(self, channel_mask, bands, raw_pulses, work_dir, nchan_scrunch, ar, calibrator):
         self.channel_mask = channel_mask
         self.bands = bands
         self.raw_pulses = raw_pulses
@@ -16,16 +16,23 @@ class class_process_one_pulse:
         self.nchan_scrunch = nchan_scrunch
         self.ar = psrchive.Archive_load(ar)
         self.pred = self.ar.get_model()
+        self.calibrator = calibrator
         self.pred.load_file(os.path.join(work_dir, "t2pred.dat"))
 
 
 global_process_one_pulse = None
 
 
-def initialise_process_one_pulse(channel_mask, bands, raw_pulses, work_dir, nchan_scrunch, ar):
+def initialise_process_one_pulse(channel_mask, bands, raw_pulses, work_dir, nchan_scrunch, ar, jones):
     global global_process_one_pulse
+    # Create calibration object (per thread) if required
+    if jones == "None":
+        cal = None
+    else:
+        cal = psrchive.ManualPolnCalibrator(jones)
+
     global_process_one_pulse = class_process_one_pulse(channel_mask=channel_mask, bands=bands, raw_pulses=raw_pulses,
-                                                       work_dir=work_dir, nchan_scrunch=nchan_scrunch, ar=ar)
+                                                       work_dir=work_dir, nchan_scrunch=nchan_scrunch, ar=ar, calibrator=cal)
 
 def process_one_pulse(pn):
     global global_process_one_pulse
@@ -35,6 +42,7 @@ def process_one_pulse(pn):
     raw_pulse = global_process_one_pulse.raw_pulses[pn]
     work_dir = global_process_one_pulse.work_dir
     nchan_scrunch = global_process_one_pulse.nchan_scrunch
+    calibrator = global_process_one_pulse.calibrator
 
     reject = False
     if len(bands) > 1:
@@ -70,6 +78,8 @@ def process_one_pulse(pn):
         # sp_ar.update_model()
         sp_ar.set_model(pred)
         apply_basis_correction(sp_ar)
+        if not (calibrator is None):
+            calibrator.calibrate(sp_ar)
         apply_channel_mask(sp_ar, channel_mask)
         sp_ar.defaraday()
         sp_ar.convert_state(b"Stokes")

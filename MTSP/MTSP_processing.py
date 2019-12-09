@@ -13,7 +13,7 @@ import multiprocessing
 
 from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
+    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, apply_polarisation_calibration
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
     plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped
@@ -82,6 +82,10 @@ class MTSP:
 
             utc = input_data['utc']
             psr = input_data['psr']
+            if 'jones' in input_data:
+                jones = input_data['jones']
+            else:
+                jones="None"
 
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
             template = os.path.join(work_dir, "{}.std".format(psr['name']))
@@ -104,6 +108,7 @@ class MTSP:
             pl_nfo['updated'] = {'stage1': self.updated}
             pl_nfo['executed'] = {'stage1': now.isoformat()}
             pl_nfo['input_data'] = input_data
+            pl_nfo['jones'] = jones
 
             pl_nfo['output_data'] = {}
             pl_nfo['processing_log'] = {'fold': []}
@@ -159,8 +164,15 @@ class MTSP:
             pl_nfo['bandname']=outband
 
             # 1.2 Calibrate (currently only pac -XP basis corrections)
-            self.logger.info("Calibration (only basis correction)")
+            self.logger.info("Apply Basis Correction")
             apply_basis_correction(avT)
+            if jones == "None":
+                self.logger.info("No Calibration performed")
+            else:
+                self.logger.info("Apply Calibration from {}".format(jones))
+                cal = psrchive.ManualPolnCalibrator(jones)
+                cal.calibrate(avT)
+
             pl_nfo['calibration'] = "BasisCorrection"
 
             avT.convert_state(b"Stokes")
@@ -339,6 +351,9 @@ class MTSP:
 
             utc = input_data['utc']
             psr = pl_nfo['psr']
+
+            jones = pl_nfo['jones']
+
             now = datetime.datetime.utcnow()
 
             pl_nfo['version']['stage2'] = self.version
@@ -427,12 +442,18 @@ class MTSP:
                 self.logger.info(
                     "Total {} pulses to process, {} bands".format(len(tracker.raw_pulses), len(input_data['bands'])))
 
+
+                if jones == "None":
+                    self.logger.warn("No polarisation calibration")
+                else:
+                    self.logger.info("Using {} for pol calibration".format(jones))
+
                 self.logger.info("Process with {} threads".format(self.nthread))
                 # Use asynchronous processing to process pulses in parallel.
                 threadpool = multiprocessing.Pool(processes=self.nthread, initializer=initialise_process_one_pulse,
                                                   initargs=(
                                                   channel_mask, input_data['bands'], tracker.raw_pulses, work_dir,
-                                                  self.nchan_scrunch, avTCz_name))
+                                                  self.nchan_scrunch, avTCz_name, jones))
 
                 keys = sorted(tracker.raw_pulses.keys())
                 self.logger.info("Wait for threads to run...")

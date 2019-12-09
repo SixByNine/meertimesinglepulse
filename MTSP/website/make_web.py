@@ -35,8 +35,9 @@ for jf in jsonfiles:
             histplot=os.path.join(root,plnfo['output_data']['plots']['other']['I_hist'][0])
         if 'pa_hist' in plnfo['output_data']['plots']['other']:
             paplot=os.path.join(root,plnfo['output_data']['plots']['other']['pa_hist'][0])
-        if 'autocorr' in plnfo['output_data']['plots']['other']:
-            corplot=os.path.join(root,plnfo['output_data']['plots']['other']['autocorr'][0])
+        if 'lrfs' in plnfo['output_data']['plots']['other']:
+            corplot=os.path.join(root,plnfo['output_data']['plots']['other']['lrfs'][0])
+
 
         bands=[]
         for b in plnfo['input_data']['bands']:

@@ -30,9 +30,10 @@ def apply_basis_correction(archive):
     corr = psrchive.FrontendCorrection()
     corr.calibrate(archive)
 
-
 def apply_polarisation_calibration(archive, jonesfile):
-    pass
+    """Apply pac -Q correction (needs basis correction as well)"""
+    cal = psrchive.ManualPolnCalibrator(jonesfile)
+    cal.calibrate(archive)
 
 def override_dm(parfile, dm):
     par=[]
