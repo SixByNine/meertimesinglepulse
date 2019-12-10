@@ -738,7 +738,7 @@ class MTSP:
 
             plotname = "{}.2dfs.png".format(utc)
             pl_nfo['output_data']['plots']['other']['2dfs'] = [plotname]
-            plot_2dfs(dat, os.path.join(work_dir, plotname), psr['name'])
+            plot_2dfs(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
 
             self.logger.info("Compress images")
             # compress pictures

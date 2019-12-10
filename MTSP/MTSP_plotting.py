@@ -22,8 +22,14 @@ def make_plot_windows(on_regions):
     for region in on_regions:
         width = region[1] - region[0]
 
-        w_start = region[0] - 0.4 * width
-        w_end = region[1] + 0.4 * width
+
+        if width < 0.5:
+            w_start = region[0] - 0.5 * width
+            w_end = region[1] + 0.5 * width
+        else:
+            w_start = 0
+            w_end = 1
+
 
         found = False
         for w in plot_windows:
@@ -150,7 +156,7 @@ def plot_folded_archive(data, template, flo,fhi, zap_chans, ipol, plotname,psrna
 
 
 
-def do_plot(plot_fn, plot_windows=None, figsize=(6,6),*args, **kwargs):
+def do_plot(plot_fn, plot_windows=None, figsize=(8,6),*args, **kwargs):
     if plot_windows is None:
         f, (a0, a1) = plt.subplots(2, 1, gridspec_kw={'height_ratios': [3, 1]}, sharex=True,figsize=figsize)
         f.tight_layout()
@@ -291,7 +297,7 @@ def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_wind
     plt.close(fig)
 
 
-def plot_2dfs(dat,plotname,psrname):
+def plot_2dfs(dat,plotname,psrname, plot_windows):
     nsub, npol, nbin = dat.shape
 
     cmap=plt.get_cmap("BuGn")
@@ -307,24 +313,55 @@ def plot_2dfs(dat,plotname,psrname):
 
     I = np.reshape(I, (nfft,fftlen,nbin))
 
-    CC = np.power(np.abs(np.fft.fft2(I)),2)
-    CC = np.sum(CC,axis=0)
+    phases=np.linspace(0,1,nbin,endpoint=False)
 
-    CC = np.fft.fftshift(CC)
+    figsize=(6,6)
 
-    freq_X=np.fft.fftfreq(nbin, d = 1.0/nbin)
+    # Here we have to do some copy-paste rather than call do-plot as we want to FFT each part of the plot separately
+    # And the plot window definitions are kind of confusing. Possibly it can be dealt with using do_plot in future
+    nwindow = len(plot_windows)
+    fig, axs = plt.subplots(2, nwindow, gridspec_kw={'height_ratios': [3, 1]}, figsize=figsize)
+    fig.tight_layout()
+    fig.subplots_adjust(hspace=0, wspace=0.1, top=0.9)
+    iw = 0
+    for w in plot_windows:
+        if nwindow > 1:
+            a0 = axs[0][iw]
+            a1 = axs[1][iw]
+        else:
+            a0 = axs[0]
+            a1 = axs[1]
 
-    freq_Y=np.fft.fftfreq(fftlen)
+        a0.tick_params(labelbottom=False)
 
-    freq_X = np.fft.fftshift(freq_X)
-    freq_Y = np.fft.fftshift(freq_Y)
+        a1.tick_params(labelleft=False)
 
-    def f(a0, a1):
-        # 2DFS is plotted mirror image
+        if iw > 0:
+            a0.tick_params(labelleft=False)
+
+        mask = np.logical_and(phases > w[0], phases < w[1])
+        ndat = np.sum(mask)
+
+        CC = np.power(np.abs(np.fft.fft2(I[:,:,mask])), 2)
+        CC = np.sum(CC, axis=0)
+
+        CC = np.fft.fftshift(CC)
+
+        freq_X = np.fft.fftfreq(ndat, d=1.0 / nbin)
+
+        freq_Y = np.fft.fftfreq(fftlen)
+
+        freq_X = np.fft.fftshift(freq_X)
+        freq_Y = np.fft.fftshift(freq_Y)
+
+
         a0.imshow(CC[fftlen//2+1:,::-1], aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
         a1.plot(freq_X, np.sum(CC,axis=0), color='k')
+        a0.set_xlim(freq_X[0],freq_X[-1])
+        a1.set_xlim(freq_X[0],freq_X[-1])
 
-    fig, a0, a1 = do_plot(f,plot_windows=[[freq_X[0],freq_X[-1]]])
+        iw += 1
+
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)
@@ -409,7 +446,7 @@ def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
         a1.plot(x, totalprof, color='k')
         a1.plot(x[mod_mask], mod_index[mod_mask], color='gray',marker='.',ls='None')
 
-    fig, a0, a1 = do_plot(f, plot_windows)
+    fig, a0, a1 = do_plot(f, plot_windows,figsize=(6,6))
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)
@@ -447,7 +484,7 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
         a0.imshow(padded, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nlag])
         a1.plot(x, totalprof[0], color='k')
 
-    fig, a0, a1 = do_plot(f, plot_windows)
+    fig, a0, a1 = do_plot(f, plot_windows,figsize=(6,6))
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)
@@ -484,7 +521,7 @@ def plot_pulse_intensity_hist(dat,plotname,psrname,plot_windows=None):
         a0.imshow(np.sqrt(padded), aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
         a1.plot(x, totalprof[0], color='k')
 
-    fig,a0,a1 = do_plot(f,plot_windows)
+    fig,a0,a1 = do_plot(f,plot_windows,figsize=(6,6))
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)

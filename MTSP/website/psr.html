@@ -25,10 +25,16 @@
         <div id='ctrl_show_fstack'><span class='opttitle'>&nbsp;&nbsp;&nbsp;Fstack plots:</span></div>
         <div id='ctrl_show_block'><span class='opttitle'>&nbsp;&nbsp;&nbsp;SP plots:</span></div>
     </div>
+    <div id='ctrl_tables'><span class='opttitle'>Show tables:</span>
+        <input type='checkbox' id='show_plnfo' name='plnfo'><label for='show_plnfo'>Pipeline</label>
+        <input type='checkbox' id='show_obsnfo' name='obsnfo'><label for='show_obsnfo'>Observation</label>
+    </div>
+
+
 </div>
 
-<div id="plnfo"> <table> </table></div>
-<div id="obsinfo"><table></table></div>
+<div id="plnfo" class='infotable'> <table></table></div>
+<div id="obsnfo" class='infotable'><table></table></div>
 <div id='plots'>
     <h3>Summary Plots</h3>
     <div id='sum'></div>

@@ -108,3 +108,14 @@ h3 {
     margin-bottom:0.2em;
     margin-top:0.6em;
 }
+
+
+.infotable table {
+    border-collapse: collapse;
+}
+.infotable table td {
+    font-size:small;
+    border: solid 1px gray;
+}
+
+

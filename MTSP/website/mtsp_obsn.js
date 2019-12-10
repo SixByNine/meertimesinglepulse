@@ -17,6 +17,7 @@ var root;
 var imgsize;
 var zoom;
 var showplots;
+var showtables;
 
 var img_types = {
 'I':       {'name': 'Stokes I', 'have':false, 'zoomable':true, 'section': 'block'},
@@ -102,6 +103,33 @@ function loadmenu() {
 }
 
 function setup_radio() {
+    showtables=Cookies.get('showtables');
+    try{
+        showtables=JSON.parse(showtables);
+    } catch (err) {
+        showtables = {'plnfo':false, 'obsnfo':false};
+    }
+    $("#ctrl_tables input").removeAttr('checked');
+
+    $(".infotable").hide();
+    for (k in showtables) {
+        if (showtables[k]) {
+            var cb = $("#show_"+k);
+            cb.prop('checked',true);
+            $("#"+cb.attr('name')).show();
+        }
+    }
+    $("#ctrl_tables input").on('change', function() {
+        if(this.checked){
+            showtables[this.name] = true;
+            $("#"+this.name).show();
+        } else {
+            showtables[this.name] = false;
+            $("#"+this.name).hide();
+        }
+        Cookies.set('showtables',JSON.stringify(showtables));
+    });
+
     imgsize=Cookies.get('imgsize');
     if (imgsize===undefined){
         imgsize='small';
@@ -137,23 +165,25 @@ function setup_radio() {
     }
 
     for (p in img_types ){
-        if (! (p in showplots)) {
-            showplots[p] = false;
-        }
-        box=$('<input id="sel_'+p+'">');
-        box.attr('name',p);
-        box.attr('type','checkbox');
-        box.prop('checked',showplots[p])
-        box.on('change', function() {
-            showplots[this.name] = $(this).is(':checked');
-            set_plot_shown();
-        });
+        if (img_types[p]['have']) {
+            if (! (p in showplots)) {
+                showplots[p] = false;
+            }
+            box=$('<input id="sel_'+p+'">');
+            box.attr('name',p);
+            box.attr('type','checkbox');
+            box.prop('checked',showplots[p])
+            box.on('change', function() {
+                showplots[this.name] = $(this).is(':checked');
+                set_plot_shown();
+            });
 
-        lab=$('<label>'+img_types[p]['name']+'</label>');
-        lab.attr('for',"sel_"+p);
-        sec = $('#ctrl_show_'+img_types[p]['section']);
-        sec.append(box);
-        sec.append(lab);
+            lab=$('<label>'+img_types[p]['name']+'</label>');
+            lab.attr('for',"sel_"+p);
+            sec = $('#ctrl_show_'+img_types[p]['section']);
+            sec.append(box);
+            sec.append(lab);
+        }
     }
 
 
@@ -192,9 +222,8 @@ function loadpsr(psr, utc, freq) {
 }
 
 function loadjson(data, textStatus, jqXHR ) {
-    var str = JSON.stringify(data, null, 2)
+//    var str = JSON.stringify(data, null, 2)
     $('#content').hide();
-    $('#rawjson').html(str);
 
     $('#psr').html(data['input_data']['psr']['name'])
     $('#utc').html(data['input_data']['utc'])
@@ -301,6 +330,8 @@ function loadjson(data, textStatus, jqXHR ) {
     ln.attr('href',root+data['output_data']['plots']['dat']);
     ln.prop('download',data['output_data']['plots']['dat']);
     $('#numpydata').append(ln);
+    make_plnfo_table(data);
+    make_obsnfo_table(data);
     $('#content').show();
     $("#pageroot").removeClass("superlong");
 }
@@ -344,15 +375,44 @@ function make_plnfo_table(data) {
     var cell = row.insertCell();
     cell.appendChild(document.createTextNode("Exectuted"));
     var cell = row.insertCell();
-    cell.appendChild(document.createTextNode(data['executed']['stage1']));
+    cell.appendChild(document.createTextNode(data['executed']['stage1'].substring(0,10)));
     var cell = row.insertCell();
-    cell.appendChild(document.createTextNode(data['executed']['stage2']));
+    cell.appendChild(document.createTextNode(data['executed']['stage2'].substring(0,10)));
     var cell = row.insertCell();
-    cell.appendChild(document.createTextNode(data['executed']['stage3']));
+    cell.appendChild(document.createTextNode(data['executed']['stage3'].substring(0,10)));
 
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode("Calibration"));
+    var cell = row.insertCell();
+    cell.setAttribute('colspan',3);
+    cell.appendChild(document.createTextNode(data['calibration']));
 
-    $('#plnfo table').html("");
     $('#plnfo table').append(tbl_head);
     $('#plnfo table').append(tbl_body);
+
+}
+
+
+
+function makerow(key, data, tbl_body) {
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode(key));
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode(data[key]));
+}
+
+function make_obsnfo_table(data) {
+    var tbl_head = document.createElement("thead");
+
+    var tbl_body = document.createElement("tbody");
+
+    if ('header' in data['input_data'] ){
+        makerow('SCHEDULE_BLOCK_ID',data['input_data']['header'],tbl_body);
+    }
+
+    $('#obsnfo table').append(tbl_head);
+    $('#obsnfo table').append(tbl_body);
 
 }
