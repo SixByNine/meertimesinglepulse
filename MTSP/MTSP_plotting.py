@@ -320,7 +320,8 @@ def plot_2dfs(dat,plotname,psrname):
     freq_Y = np.fft.fftshift(freq_Y)
 
     def f(a0, a1):
-        a0.imshow(CC[:,fftlen/2+1:], aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen/2+1:],freq_Y[-1]])
+        # 2DFS is plotted mirror image
+        a0.imshow(CC[fftlen//2+1:,::-1], aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
         a1.plot(freq_X, np.sum(CC,axis=0), color='k')
 
     fig, a0, a1 = do_plot(f,plot_windows=[[freq_X[0],freq_X[-1]]])
@@ -396,12 +397,12 @@ def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
     totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
     mod_index = np.pad(mod_index, pad_width=(nbin,nbin), mode='wrap')
 
-    mod_mask = np.logical_and(mod_index < 5.0, mod_index > 0)
+    mod_mask = np.logical_and(mod_index < 3.0, mod_index > 0)
 
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     totalprof /= np.amax(totalprof) # Normalise for plotting against modulation index
-    mod_index /= 5.
+    mod_index /= 3.
 
     def f(a0, a1):
         a0.imshow(padded[1:,:], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])

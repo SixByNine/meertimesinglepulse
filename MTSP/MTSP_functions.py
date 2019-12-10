@@ -5,6 +5,9 @@ import numpy as np
 import scipy.interpolate as interp
 import psrchive
 
+import sklearn.gaussian_process as gp
+
+
 
 def print_args(args):
     margs=[]
@@ -292,8 +295,30 @@ def debaseline(dat, mask):
     nsub, nband, npol, nbin = dat.shape
     for iband in range(nband):
         for ipol in range(npol):
-            dat[:,iband,ipol,:] = spline_smooth(dat[:,iband,ipol,:],mask)
+            dat[:,iband,ipol,:] = gp_smooth(dat[:,iband,ipol,:],mask)
+            #dat[:,iband,ipol,:] = spline_smooth(dat[:,iband,ipol,:],mask)
 
+
+
+
+def gp_smooth(dat,mask):
+    nsub,nbin=dat.shape
+
+    flat = np.reshape(dat,(-1))
+    x    = np.linspace(0,nsub,nbin*nsub,endpoint=False)
+    xx   = x.reshape(nsub,nbin)
+    off_x = np.mean(xx[:,mask],axis=1)
+    off_y = np.mean(dat[:,mask],axis=1)
+
+    k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1.0)
+    r = gp.GaussianProcessRegressor(kernel=k)
+    r.fit(np.array(off_x).reshape((-1,1)),off_y)
+    model = r.predict(x.reshape((-1,1)))
+
+
+    clean = np.reshape(flat-model,(nsub,nbin))
+    clean = (clean.T - np.mean(clean[:,mask],axis=1).T).T
+    return clean
 
 
 def spline_smooth(dat, mask):
@@ -314,6 +339,8 @@ def spline_smooth(dat, mask):
             y.append(np.mean(flat[mmm]))
             xy.append(np.mean(x[mmm]))
             wy.append(np.sqrt(np.sum(mmm))/np.std(flat[mmm]))
+            print(xy[-1],y[-1])
+
     spline=interp.UnivariateSpline(xy,y,w=wy)
     return np.reshape(flat-spline(x),(nsub,nbin))
 
