@@ -315,10 +315,12 @@ def plot_2dfs(dat,plotname,psrname):
     freq_X=np.fft.fftfreq(nbin, d = 1.0/nbin)
 
     freq_Y=np.fft.fftfreq(fftlen)
+
     freq_X = np.fft.fftshift(freq_X)
+    freq_Y = np.fft.fftshift(freq_Y)
 
     def f(a0, a1):
-        a0.imshow(CC, aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[0],freq_Y[-1]])
+        a0.imshow(CC[:,fftlen/2+1:], aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen/2+1:],freq_Y[-1]])
         a1.plot(freq_X, np.sum(CC,axis=0), color='k')
 
     fig, a0, a1 = do_plot(f,plot_windows=[[freq_X[0],freq_X[-1]]])

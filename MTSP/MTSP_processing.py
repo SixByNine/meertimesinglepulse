@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.07"
-        self.updated = "2019-12-04"
+        self.version = "1.08"
+        self.updated = "2019-12-08"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -168,12 +168,13 @@ class MTSP:
             apply_basis_correction(avT)
             if jones == "None":
                 self.logger.info("No Calibration performed")
+                pl_nfo['calibration'] = "BasisCorrection"
             else:
                 self.logger.info("Apply Calibration from {}".format(jones))
                 cal = psrchive.ManualPolnCalibrator(jones)
                 cal.calibrate(avT)
+                pl_nfo['calibration'] = "V/H Correction Applied"
 
-            pl_nfo['calibration'] = "BasisCorrection"
 
             avT.convert_state(b"Stokes")
 

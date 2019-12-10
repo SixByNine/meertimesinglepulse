@@ -1,6 +1,6 @@
 import os, sys
 import numpy as np
-import time from astropy
+from astropy import time
 
 
 def make_jones_index(path):

@@ -239,13 +239,13 @@ class in_data:
         fn = np.loadtxt(jones_index,usecols=(0),dtype='str')
         jonesfiles = []
         for i in range(len(fn)):
-            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],fhi[i]))
+            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i]))
 
         good=[]
         for o in self.observations:
-            cfreq = np.mean(np.array(o['bands']).astype(float))
+            cfreq = np.mean(np.array(o['header']['FREQ']).astype(float))
             o['jones'] = 'None'
-            time = datetime.datetime.strptime(o['utc'], "%Y-%m-%d-%H:%M:%S")
+            time = datetime.datetime.strptime(o['utc']+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
             for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
                 if jf.matches(time, cfreq):
                     o['jones'] = jf.filename
@@ -327,8 +327,8 @@ class jonesfile:
         self.filename=filename
         self.time=time
         self.mjd=mjd
-        self.f_lo = f_lo
-        self.f_hi = f_hi
+        self.f_lo = f_lo*1e-6
+        self.f_hi = f_hi*1e-6
         self.time_post = 3600.0 * time_post
         self.time_pre = 3600.0 * time_pre
 
