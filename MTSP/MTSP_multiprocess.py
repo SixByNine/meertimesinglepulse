@@ -3,7 +3,7 @@ import os
 import psrchive
 
 from MTSP_functions import combine_time
-from MTSP_functions import apply_basis_correction, apply_channel_mask, combine_freq, is_full_period
+from MTSP_functions import apply_pol_cal, apply_channel_mask, combine_freq, is_full_period
 import multiprocessing
 
 
@@ -77,9 +77,7 @@ def process_one_pulse(pn):
         sp_ar.dedisperse()
         # sp_ar.update_model()
         sp_ar.set_model(pred)
-        apply_basis_correction(sp_ar)
-        if not (calibrator is None):
-            calibrator.calibrate(sp_ar)
+        apply_pol_cal(sp_ar,cal=calibrator)
         apply_channel_mask(sp_ar, channel_mask)
         sp_ar.defaraday()
         sp_ar.convert_state(b"Stokes")

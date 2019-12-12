@@ -156,7 +156,7 @@ def plot_folded_archive(data, template, flo,fhi, zap_chans, ipol, plotname,psrna
 
 
 
-def do_plot(plot_fn, plot_windows=None, figsize=(8,6),*args, **kwargs):
+def do_plot(plot_fn, plot_windows=None, figsize=(6,7.68),*args, **kwargs):
     if plot_windows is None:
         f, (a0, a1) = plt.subplots(2, 1, gridspec_kw={'height_ratios': [3, 1]}, sharex=True,figsize=figsize)
         f.tight_layout()
@@ -229,11 +229,14 @@ def plot_lin_frac(x,y0, data, lin, totalprof, totallin, lin_rms, plotname, psrna
     linc=matplotlib.cm.plasma(lin_f)
     linc[np.abs(lin_f) < 3*np.abs(lin_rms/data[:,0,:]),3]=0
     totalfrac = totallin/totalprof[0]
-    totalfrac[np.abs(totalfrac) < 3*np.abs(lin_rms/totalprof[0])] = 0
+
+    # we averaged nsub pulses, so error comes down
+    total_lin_rms = lin_rms/np.sqrt(float(nsub))/totalprof[0]
+    totalfrac[totalfrac < 3*np.abs(lin_rms)] = 0
     def f(a0,a1):
         a0.imshow(linc, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
-        a1.plot(x,totalfrac,color='darkred')
-        a1.plot(x,totallin/np.amax(totallin),color='red',alpha=0.4)
+        a1.plot(x,totalfrac,color='darkred',ls='None',marker='.')
+        a1.plot(x,totallin/np.amax(totalprof[0]),color='red',alpha=0.4)
         a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
         a1.set_ylim(0.002,1)
 
@@ -250,11 +253,15 @@ def plot_cir_frac(x,y0, data, cir_rms, totalprof, plotname, psrname, plot_window
     cir_f=cir/data[:,0,:]
     circ=matplotlib.cm.plasma(cir_f)
     circ[np.abs(cir_f) < 3*np.abs(cir_rms/data[:,0,:]),3]=0
+
+    total_cir_rms = cir_rms/np.sqrt(nsub)/totalprof[0]
+
     totalfrac = totalcir/totalprof[0]
-    totalfrac[np.abs(totalfrac) < 3*np.abs(cir_rms/totalprof[0])] = 0
+
+    totalfrac[np.abs(totalfrac) < 3*np.abs(total_cir_rms)] = 0
     def f(a0,a1):
         a0.imshow(circ, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
-        a1.plot(x,totalfrac,color='darkblue')
+        a1.plot(x,totalfrac,color='darkblue',ls='None',marker='.')
         a1.plot(x,totalcir/np.amax(totalprof[0]),color='blue',alpha=0.4)
         a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
         a1.set_ylim(0.002,1)
@@ -355,7 +362,7 @@ def plot_2dfs(dat,plotname,psrname, plot_windows):
         freq_Y = np.fft.fftshift(freq_Y)
 
 
-        a0.imshow(CC[fftlen//2+1:,::-1], aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
+        a0.imshow(np.sqrt(CC[fftlen//2+1:,::-1]), aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
         a1.plot(freq_X, np.sum(CC,axis=0), color='k')
         a0.set_xlim(freq_X[0],freq_X[-1])
         a1.set_xlim(freq_X[0],freq_X[-1])
@@ -442,7 +449,7 @@ def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
     mod_index /= 3.
 
     def f(a0, a1):
-        a0.imshow(padded[1:,:], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
+        a0.imshow(np.sqrt(padded[1:,:]), aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
         a1.plot(x, totalprof, color='k')
         a1.plot(x[mod_mask], mod_index[mod_mask], color='gray',marker='.',ls='None')
 
@@ -560,7 +567,7 @@ def plot_pulse_pa_hist(dat,plotname,psrname,plot_windows=None):
         a1.plot(x, totalprof[2], color='orange')
         a1.plot(x, totalprof[3], color='b')
 
-    fig,a0,a1 = do_plot(f,plot_windows)
+    fig,a0,a1 = do_plot(f,plot_windows,figsize=(6,6))
 
     plt.suptitle("{}".format(psrname))
     plt.savefig(plotname)

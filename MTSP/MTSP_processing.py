@@ -11,9 +11,9 @@ import subprocess
 import json
 import multiprocessing
 
-from MTSP_functions import apply_basis_correction, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
+from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, apply_polarisation_calibration
+    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
     plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.09"
-        self.updated = "2019-12-10"
+        self.version = "1.10"
+        self.updated = "2019-12-11"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -165,14 +165,14 @@ class MTSP:
 
             # 1.2 Calibrate (currently only pac -XP basis corrections)
             self.logger.info("Apply Basis Correction")
-            apply_basis_correction(avT)
             if jones == "None":
                 self.logger.info("No Calibration performed")
+                apply_pol_cal(avT,cal=None)
                 pl_nfo['calibration'] = "BasisCorrection"
             else:
                 self.logger.info("Apply Calibration from {}".format(jones))
                 cal = psrchive.ManualPolnCalibrator(jones)
-                cal.calibrate(avT)
+                apply_pol_cal(avT, cal=cal)
                 pl_nfo['calibration'] = "V/H Correction Applied"
 
 

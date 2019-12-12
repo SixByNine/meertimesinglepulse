@@ -26,17 +26,20 @@ def install_ephemeris(eph, psr):
             if e[0] == "DM":
                 psr['info']['dm'] = float(e[1])
 
-def apply_basis_correction(archive):
-    """Apply pac -XP correction of front and backend"""
+def apply_pol_cal(archive,cal=None):
+    """
+    Apply pac -XP correction of front and backend
+    Apply pac -Q correctiion (if profided)
+    """
+    # Note that order of operations matters here.
+    # This order is copied from pac
     corr = psrchive.BackendCorrection()
     corr(archive)
+    if not cal is None:
+        cal.calibrate(archive)
     corr = psrchive.FrontendCorrection()
     corr.calibrate(archive)
 
-def apply_polarisation_calibration(archive, jonesfile):
-    """Apply pac -Q correction (needs basis correction as well)"""
-    cal = psrchive.ManualPolnCalibrator(jonesfile)
-    cal.calibrate(archive)
 
 def override_dm(parfile, dm):
     par=[]
