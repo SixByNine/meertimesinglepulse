@@ -17,6 +17,11 @@ img.tiny {
     width:150px;
 }
 
+img.tiny_sq {
+    height:150px;
+    width:150px;
+}
+
 img.small {
     width:300px;
 }

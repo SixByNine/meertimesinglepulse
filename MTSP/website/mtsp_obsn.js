@@ -41,7 +41,7 @@ var img_types = {
 
 
 function loadmenu_obs(psrname, obsn, tgt) {
-    li=$("<a><div class='obsinfo_menu'><span class='utc'>"+obsn['utc']+"</span> <span class='freq'>"+obsn['bandname']+"</span> <span class='ver'>("+obsn['versions']+")</span></div></a>");
+    li=$("<a><div class='obsinfo_menu'><span class='utc'>"+obsn['utc']+"</span> <span class='freq'>"+obsn['bandname']+"</span> <span class='ver'>("+obsn['versions']+")</span> <span class='cal'>Cal: "+obsn['cal']+"</span></div></a>");
     li.attr('href',"?psr="+psrname+"&utc="+obsn['utc']+"&freq="+obsn['bandname']);
 
 
@@ -53,10 +53,10 @@ function loadmenu_obs(psrname, obsn, tgt) {
     var img0 = $('<img src='+obsn['histplot']+'>');
     var img1 = $('<img src='+obsn['paplot']+'>');
     var img2 = $('<img src='+obsn['corplot']+'>');
-    img0.addClass('tiny');
-    img1.addClass('tiny');
-    img2.addClass('tiny');
-    img3.addClass('tiny');
+    img0.addClass('tiny_sq');
+    img1.addClass('tiny_sq');
+    img2.addClass('tiny_sq');
+    img3.addClass('tiny_sq');
     img0.hide()
     img1.hide()
     img2.hide()
@@ -381,12 +381,40 @@ function make_plnfo_table(data) {
     var cell = row.insertCell();
     cell.appendChild(document.createTextNode(data['executed']['stage3'].substring(0,10)));
 
+
     var row = tbl_body.insertRow();
     var cell = row.insertCell();
     cell.appendChild(document.createTextNode("Calibration"));
     var cell = row.insertCell();
     cell.setAttribute('colspan',3);
     cell.appendChild(document.createTextNode(data['calibration']));
+
+
+
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode("S/N"));
+    var cell = row.insertCell();
+    cell.setAttribute('colspan',3);
+    cell.appendChild(document.createTextNode(parseFloat(data['snr']).toFixed(2)));
+
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode("S/N per pulse"));
+    var cell = row.insertCell();
+    cell.setAttribute('colspan',3);
+    cell.appendChild(document.createTextNode(parseFloat(data['snr_per_pulse']).toFixed(2)));
+
+
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode("RM"));
+    var cell = row.insertCell();
+    cell.setAttribute('colspan',3);
+    cell.appendChild(document.createTextNode(data['psr']['info']['rm'] + "  (Override:"+data['psr']['info']['rm_override']+")"));
+
+
+
 
     $('#plnfo table').append(tbl_head);
     $('#plnfo table').append(tbl_body);

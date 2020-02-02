@@ -38,13 +38,18 @@ for jf in jsonfiles:
         if 'lrfs' in plnfo['output_data']['plots']['other']:
             corplot=os.path.join(root,plnfo['output_data']['plots']['other']['lrfs'][0])
 
+        cal=plnfo['calibration']
+        if cal == "V/H Correction Applied":
+            cal = "Y"
+        else:
+            cal = "N"
 
         bands=[]
         for b in plnfo['input_data']['bands']:
             bands.append(b['name'])
 
         bandname = "+".join(bands)
-        obsinfo={'utc':utc, 'bandname':bandname, 'firstplot':firstplot, 'paplot': paplot, 'histplot': histplot, 'corplot': corplot, 'versions':vstr}
+        obsinfo={'utc':utc, 'bandname':bandname, 'firstplot':firstplot, 'paplot': paplot, 'histplot': histplot, 'corplot': corplot, 'versions':vstr, 'cal':cal}
 
         if psr in names:
             observations[psr].insert(0,obsinfo)
