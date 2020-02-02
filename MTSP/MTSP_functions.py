@@ -7,6 +7,8 @@ import psrchive
 
 import sklearn.gaussian_process as gp
 
+import decimal
+
 
 
 def print_args(args):
@@ -39,6 +41,23 @@ def apply_pol_cal(archive,cal=None):
         cal.calibrate(archive)
     corr = psrchive.FrontendCorrection()
     corr.calibrate(archive)
+
+
+def offset_ephemeris_phase(parfile, delay=None):
+    par=[]
+    tzrmjd=decimal('58000.0')
+    delay_mjd = decimal(delay)/decimal('86400.0')
+    with open(parfile) as f:
+        for line in f:
+            e=line.split()
+            if e[0].startswith("TZRMJD"):
+                tzrmjd=decimal(e[1]) + delay_mjd
+            else:
+                par.append(line)
+    par.append("TZRMJD {}      # OVERRIDE\n".format(tzrmjd))
+    with open(parfile,'w') as f:
+        f.write("".join(par))
+
 
 
 def override_dm(parfile, dm):

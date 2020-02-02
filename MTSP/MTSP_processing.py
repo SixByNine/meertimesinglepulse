@@ -13,7 +13,7 @@ import multiprocessing
 
 from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template
+    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, offset_ephemeris_phase
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
     plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.10"
-        self.updated = "2019-12-11"
+        self.version = "1.12"
+        self.updated = "2020-02-02"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -96,6 +96,9 @@ class MTSP:
             if psr['info']['dm_override'] == "Yes":
                 self.logger.info("Override DM to {}".format(psr['info']['dm']))
                 override_dm(ephemeris,psr['info']['dm'])
+
+            offset_ephemeris_phase(ephemeris)
+
 
             std = psrchive.Archive_load(template)
             std.pscrunch()
@@ -219,7 +222,6 @@ class MTSP:
             # 5. re-find on-off regions
             on, off = get_onoff(avTCz, std)
             on_regions, off_regions = mask_to_windows(on, off)
-            pl_nfo['windows'] = {'on': on_regions.tolist(), 'off': off_regions.tolist()}
             pl_nfo['zap_chans'] = channel_mask.tolist()
 
             snr = get_snr(avTCz, std)
@@ -228,6 +230,25 @@ class MTSP:
             pl_nfo['snr'] = snr
             pl_nfo['snr_per_pulse'] = snr/np.sqrt(npulse)
 
+
+            # 5.1 Rotate profile to centre profile
+
+            wrap_phase = get_wrap_phase(off_regions)
+            pl_nfo['wrap_phase'] = "{:.2f}".format(wrap_phase)
+
+            fold_period = avTCz.get_Integration(0).get_folding_period()
+            delay_seconds = fold_period*wrap_phase
+
+            offset_ephemeris_phase(ephemeris, delay_seconds)
+            avT.set_ephemeris(ephemeris)
+            avTCz.set_ephemeris(ephemeris)
+
+
+            # We could just offset, but this works too.
+
+            on, off = get_onoff(avTCz, std)
+            on_regions, off_regions = mask_to_windows(on, off)
+            pl_nfo['windows'] = {'on': on_regions.tolist(), 'off': off_regions.tolist()}
 
             # 6. Export results
 
@@ -361,19 +382,12 @@ class MTSP:
             pl_nfo['updated']['stage2'] = self.updated
             pl_nfo['executed']['stage2'] = now.isoformat()
 
+
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
-            shutil.copy(psr['ephemeris'], ephemeris)
+            # USE the same ephemeris as fold, otherwise behaviour is undefined.
+            shutil.copy(pl_nfo['output_data']['fold']['ephemeris'] , ephemeris)
 
-            if psr['info']['dm_override'] == "Yes":
-                self.logger.info("Override DM to {}".format(psr['info']['dm']))
-                override_dm(ephemeris,psr['info']['dm'])
-
-            onwindows = pl_nfo['windows']['on']
-            offwindows = pl_nfo['windows']['off']
             channel_mask = pl_nfo['zap_chans']
-
-            wrap_phase = get_wrap_phase(offwindows)
-            pl_nfo['wrap_phase'] = "{:.2f}".format(wrap_phase)
 
             pulses_per_sf_file = 10.0 / psr['info']['period']
             sf_files_per_block = max(2, int(np.ceil(self.pulses_per_block / pulses_per_sf_file)))
@@ -407,7 +421,6 @@ class MTSP:
                     cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
                     cmd.extend(['-s', '-K'])  # Single pulse mode, dedisperse output
                     cmd.extend(["-E", ephemeris])
-                    cmd.extend(['-p', pl_nfo['wrap_phase']])  # Set wrap phase to avoid splitting pulse.
                     cmd.extend(['-e', "sp_{}".format(band['name'])])
 
                     if sf_start >= len(band['sf_files']):
@@ -589,8 +602,6 @@ class MTSP:
             offwindows = np.array(pl_nfo['windows']['off'],dtype=float)
             channel_mask = np.array(pl_nfo['zap_chans'],dtype=int)
 
-            wrap_phase = float(pl_nfo['wrap_phase'])
-
             pl_nfo['output_data']['plots'] = {'full':{}, 'zoom': {}, 'other':{}}
 
             pol_label = ["I", "Q", "U", "V", "pa", "Lfrac", "Cfrac"]
@@ -601,8 +612,7 @@ class MTSP:
             pl_nfo['processing_log'] = {'plots': []}
 
 
-            self.logger.info("Wrap phase = {}".format(wrap_phase))
-            self.logger.info("Onpulse windows (corrected): {}".format(onwindows-wrap_phase))
+            self.logger.info("Onpulse windows (corrected): {}".format(onwindows))
 
             plot_windows=None
 
@@ -615,7 +625,7 @@ class MTSP:
             pulses_per_bundle = nsub
 
 
-            plot_windows = make_plot_windows(onwindows - wrap_phase)
+            plot_windows = make_plot_windows(onwindows)
             totalw = 0
             for w in plot_windows:
                 self.logger.info("Plot window: {} -> {}".format(w[0],w[1]))
@@ -645,16 +655,16 @@ class MTSP:
             self.logger.info("bscrunch by {}".format(bin_scrunch))
 
             phases = np.linspace(0, 1, nbin/bin_scrunch, endpoint=False)
-            offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
-            onmask = windows_to_mask(onwindows[0] - wrap_phase, phases)
+            offmask = windows_to_mask(offwindows[0] , phases)
+            onmask = windows_to_mask(onwindows[0], phases)
 
             if len(offwindows) > 1:
                 for w in offwindows[1:]:
-                    offmask = np.logical_or(offmask,windows_to_mask(w - wrap_phase, phases))
+                    offmask = np.logical_or(offmask,windows_to_mask(w, phases))
 
             if len(onwindows) > 1:
                 for w in onwindows[1:]:
-                    onmask = np.logical_or(onmask, windows_to_mask(w - wrap_phase, phases))
+                    onmask = np.logical_or(onmask, windows_to_mask(w, phases))
 
             # Plot folded archive
 
@@ -665,7 +675,6 @@ class MTSP:
             ar.dedisperse()
             ar.defaraday()
             ar.remove_baseline()
-            ar.rotate_phase(wrap_phase)
 
             ar.tscrunch()
 
@@ -709,7 +718,7 @@ class MTSP:
             self.logger.info("Make plots with {} windows and {} bins".format(nwindow, nbin / bin_scrunch))
             for i in range(len(spCF_files)):
                 data_list.append(self.plot_one_pulse(i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
-                                                     spCF_files, work_dir, wrap_phase))
+                                                     spCF_files, work_dir))
                 if i >= max_plots:
                     break
 
@@ -771,7 +780,7 @@ class MTSP:
         return pl_nfos
 
     def plot_one_pulse(self, i, bin_scrunch, offmask, pl_nfo, plot_windows, psr, pulses_per_bundle, single_data_dir,
-                       spCF_files, work_dir, wrap_phase):
+                       spCF_files, work_dir):
 
         pol_label = ["I", "Q", "U", "V", "pa", "Lfrac"]
         y0 = i * pulses_per_bundle
@@ -779,7 +788,6 @@ class MTSP:
         self.logger.debug("load {}".format(os.path.join(single_data_dir, spCF_name)))
         spCF = psrchive.Archive_load(os.path.join(single_data_dir, spCF_name))
         # First, rotate phase to put the wraps at the edge
-        spCF.rotate_phase(wrap_phase)
 
         spCF.fscrunch()
         if bin_scrunch > 1:
