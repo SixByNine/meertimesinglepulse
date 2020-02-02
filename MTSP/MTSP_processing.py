@@ -553,7 +553,7 @@ class MTSP:
                     utc, bundle_numbers[i][0], bundle_numbers[i][1] - 1))
                 self.logger.info("Creating {}".format(bundle_fname))
 
-                threads.append(threadpool.apply_async(func=process_bundle, args=(bundle, bundle_fname, Fbundle_fname)))
+                threads.append(threadpool.apply_async(func=process_bundle, args=(bundle, bundle_fname, Fbundle_fname,work_dir)))
 
                 pl_nfo['output_data']['single']['spCf{}'.format(self.nchan_scrunch)].append(
                     os.path.relpath(bundle_fname, work_dir))
