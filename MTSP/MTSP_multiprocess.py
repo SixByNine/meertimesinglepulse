@@ -57,7 +57,7 @@ def process_one_pulse(pn):
                 break
             # ar.set_ephemeris(ephemeris)
             # ar.update_model()
-            ar.set_model(pred)
+            # ar.set_model(pred)
             ars.append(ar)
         if not reject:
             sp_ar = combine_freq(ars)
@@ -66,7 +66,7 @@ def process_one_pulse(pn):
         sp_ar = psrchive.Archive_load(os.path.join(work_dir, f))
         # sp_ar.set_ephemeris(ephemeris)
         # sp_ar.update_model()
-        sp_ar.set_model(pred)
+        #sp_ar.set_model(pred)
         if not is_full_period(sp_ar):
             # self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f, sp_ar.integration_length()))
             reject = True
@@ -76,7 +76,7 @@ def process_one_pulse(pn):
     else:
         sp_ar.dedisperse()
         # sp_ar.update_model()
-        sp_ar.set_model(pred)
+        # sp_ar.set_model(pred)
         apply_pol_cal(sp_ar,cal=calibrator)
         apply_channel_mask(sp_ar, channel_mask)
         sp_ar.defaraday()
@@ -91,12 +91,20 @@ def process_one_pulse(pn):
         return sp_ar_fname
 
 
-def process_bundle(bundle, bundle_fname, fbundle_fname):
+def process_bundle(bundle, bundle_fname, fbundle_fname, work_dir):
     ars = []
     for fn in bundle:
         ar = psrchive.Archive_load(fn)
         ars.append(ar)
     added = combine_time(ars)
+
+    ### Attempt set the predictor somehow. I'm not sure about this.
+    #added.update_model()
+    pred = added.get_model()
+    pred.load_file(os.path.join(work_dir, "t2pred.dat"))
+    added.set_model(pred)
+    ####
+
     added.unload(bundle_fname)
     added.fscrunch()
     added.unload(fbundle_fname)
