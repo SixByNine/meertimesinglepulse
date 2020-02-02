@@ -643,6 +643,7 @@ class MTSP:
 
             nwindow = len(plot_windows)
             self.logger.info("bscrunch by {}".format(bin_scrunch))
+            pl_nfo['bscrunch'] = bin_scrunch
 
             phases = np.linspace(0, 1, nbin/bin_scrunch, endpoint=False)
             offmask = windows_to_mask(offwindows[0] - wrap_phase, phases)
