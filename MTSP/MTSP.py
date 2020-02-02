@@ -15,7 +15,7 @@ from MTSP_processing import MTSP
 
 def run_MTSP():
     parser = argparse.ArgumentParser(description="Run Single pulse MeerPipe")
-    parser.add_argument("-w", "--workdir", default=MTSP_settings['wrkdir'], help="Scratch directory for working")
+    parser.add_argument("-W", "--workdir", default=MTSP_settings['wrkdir'], help="Scratch directory for working")
     parser.add_argument("-O", "--outdir", default=MTSP_settings['outdir'], help="Output root directory")
     parser.add_argument("-p", "--psr", default="J", help="filter by pulsar name")
     parser.add_argument("-L", "--psrlist", default=None, help="filter by pulsar name using a list")
@@ -36,6 +36,8 @@ def run_MTSP():
     parser.add_argument("--skip-single", action='store_true', help="Skip stage 2 of pipeline")
     parser.add_argument("--skip-plot", action='store_true', help="Skip stage 3 of pipeline")
     parser.add_argument("--no-calibrate", action='store_true', help="Process even if no calibration can be done")
+    parser.add_argument("--cal-valid-after", type=float, default=MTSP_settings['cal_valid_after'], help="Hours a calibrator remains valid after the epoch")
+    parser.add_argument("-w", "--wait", action='store_true', help="Add some time delays if launching many jobs")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
@@ -77,7 +79,7 @@ def run_MTSP():
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
 
-        dat.fill_cal_info(args.jonesidx, args.no_calibrate)
+        dat.fill_cal_info(args.jonesidx, args.no_calibrate,args.cal_valid_after)
 
         logger.info("Found {} observations to process".format(len(dat.observations)))
         obslist = dat.observations
@@ -142,7 +144,11 @@ def run_MTSP():
 
         launchfile = os.path.join(batdir, "launch.sh")
         with open(launchfile, "w") as launch:
+            ijob=0
+            wait_cmd = ""
             for obs in obslist:
+                if args.wait and ijob > 50:
+                    wait_cmd="--begin=now+{}".format(100*int(ijob/50))
                 our_opts=list(opts)
                 jobid = "mtsp_{}".format(obs['uid'])
                 n_sf = len(obs['bands'][0]['sf_files'])
@@ -165,7 +171,7 @@ def run_MTSP():
                 our_opts = " ".join(our_opts)
                 logger.info(
                         "Creating Job {} ({} sf files, walltime={:02d}:{:02d}, disk={:.0f} GB, threads={})".format(jobid, n_sf, hours_walltime, mins_walltime,disk_size,nthread))
-                launch.write("sbatch {} # walltime={}:{}\n".format(job_file_name, hours_walltime, mins_walltime))
+                launch.write("sbatch {} {}# walltime={}:{}\n".format(job_file_name,wait_cmd, hours_walltime, mins_walltime))
 
                 with open(job_file_name, "w") as job_file:
                     job_file.write("#!/bin/bash \n")
@@ -178,9 +184,9 @@ def run_MTSP():
                     job_file.write("#SBATCH --account=oz005 \n")
                     job_file.write("#SBATCH --cpus-per-task={} \n".format(nthread))
                     job_file.write("echo {}\n".format(os.path.join(batdir, jobid + ".out")))
-                    job_file.write(
-                        "srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, our_opts, obs['uid'], jsonfile,
-                                                                           nthread))
+                    job_file.write("srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, our_opts, obs['uid'], jsonfile, nthread))
+                ijob+=1
+
 
         logger.info("Created jobs.")
         logger.info("{}".format(launchfile))
@@ -234,12 +240,12 @@ class in_data:
         except ValueError:
             return False
 
-    def fill_cal_info(self, jones_index, no_cal):
+    def fill_cal_info(self, jones_index, no_cal, cal_valid_after):
         t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
         fn = np.loadtxt(jones_index,usecols=(0),dtype='str')
         jonesfiles = []
         for i in range(len(fn)):
-            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i]))
+            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i], time_post = cal_valid_after))
 
         good=[]
         for o in self.observations:
@@ -323,7 +329,7 @@ class in_data:
 
 
 class jonesfile:
-    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.0):
+    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5):
         self.filename=filename
         self.time=time
         self.mjd=mjd
