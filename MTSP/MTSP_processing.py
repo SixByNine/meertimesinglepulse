@@ -217,12 +217,42 @@ class MTSP:
             avTCz = avT.clone()
             apply_channel_mask(avTCz, channel_mask)
             avTCz_name = os.path.join(work_dir, "{}.avTCz".format(utc))
-            avTCz.unload(avTCz_name)
 
             # 5. re-find on-off regions
             on, off = get_onoff(avTCz, std)
             on_regions, off_regions = mask_to_windows(on, off)
             pl_nfo['zap_chans'] = channel_mask.tolist()
+
+
+            # 5.1 Rotate profile to centre profile
+
+            wrap_phase = get_wrap_phase(off_regions)
+            pl_nfo['wrap_phase'] = "{:.2f}".format(wrap_phase)
+
+
+            fold_period = avTCz.get_Integration(0).get_folding_period()
+            delay_seconds = fold_period*wrap_phase
+
+            self.logger.info("Wrap phase is {:.2f}, fold_period is {}, delay is {}".format(wrap_phase, fold_period, delay_seconds))
+
+            offset_ephemeris_phase(ephemeris, delay_seconds)
+            avT.set_ephemeris(ephemeris)
+            avTCz.set_ephemeris(ephemeris)
+
+            # Output cleaned file
+            avTCz.unload(avTCz_name)
+            # Output orig file
+            avT.unload(avT_name)
+
+
+            # We could just offset, but this works too.
+
+            on, off = get_onoff(avTCz, std)
+            on_regions, off_regions = mask_to_windows(on, off)
+            pl_nfo['windows'] = {'on': on_regions.tolist(), 'off': off_regions.tolist()}
+
+
+
 
             snr = get_snr(avTCz, std)
             tobs = avTCz.integration_length()
@@ -231,24 +261,8 @@ class MTSP:
             pl_nfo['snr_per_pulse'] = snr/np.sqrt(npulse)
 
 
-            # 5.1 Rotate profile to centre profile
-
-            wrap_phase = get_wrap_phase(off_regions)
-            pl_nfo['wrap_phase'] = "{:.2f}".format(wrap_phase)
-
-            fold_period = avTCz.get_Integration(0).get_folding_period()
-            delay_seconds = fold_period*wrap_phase
-
-            offset_ephemeris_phase(ephemeris, delay_seconds)
-            avT.set_ephemeris(ephemeris)
-            avTCz.set_ephemeris(ephemeris)
 
 
-            # We could just offset, but this works too.
-
-            on, off = get_onoff(avTCz, std)
-            on_regions, off_regions = mask_to_windows(on, off)
-            pl_nfo['windows'] = {'on': on_regions.tolist(), 'off': off_regions.tolist()}
 
             # 6. Export results
 
@@ -385,7 +399,8 @@ class MTSP:
 
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
             # USE the same ephemeris as fold, otherwise behaviour is undefined.
-            shutil.copy(pl_nfo['output_data']['fold']['ephemeris'] , ephemeris)
+            fold_eph_path = os.path.join(pl_nfo['output_root'], 'fold', pl_nfo['output_data']['fold']['ephemeris'])
+            shutil.copy(fold_eph_path, ephemeris)
 
             channel_mask = pl_nfo['zap_chans']
 
