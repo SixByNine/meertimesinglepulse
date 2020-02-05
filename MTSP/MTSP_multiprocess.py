@@ -55,15 +55,20 @@ def process_one_pulse(pn):
                 # self.logger.info("Reject fractional pulse {} ({:.5f} s)".format(f, ar.integration_length()))
                 reject = True
                 break
+
+            # Here we do need to update the model as the dedispersion frequency
+            # is different for the two parts of the band...
             # ar.set_ephemeris(ephemeris)
             # ar.update_model()
-            # ar.set_model(pred)
+            ar.set_model(pred)
             ars.append(ar)
         if not reject:
             sp_ar = combine_freq(ars)
     else:
         f = raw_pulse[bands[0]['name']]
         sp_ar = psrchive.Archive_load(os.path.join(work_dir, f))
+        # DO NOT UPDATE MODEL... this breaks single pulse data
+        # Subint start ties will be wrong.
         # sp_ar.set_ephemeris(ephemeris)
         # sp_ar.update_model()
         #sp_ar.set_model(pred)
@@ -99,10 +104,12 @@ def process_bundle(bundle, bundle_fname, fbundle_fname, work_dir):
     added = combine_time(ars)
 
     ### Attempt set the predictor somehow. I'm not sure about this.
+    # This makes no sense and is not needed MJK Feb-2020
+    # BReaks subint start times
     #added.update_model()
-    pred = added.get_model()
-    pred.load_file(os.path.join(work_dir, "t2pred.dat"))
-    added.set_model(pred)
+    #pred = added.get_model()
+    #pred.load_file(os.path.join(work_dir, "t2pred.dat"))
+    #added.set_model(pred)
     ####
 
     added.unload(bundle_fname)
