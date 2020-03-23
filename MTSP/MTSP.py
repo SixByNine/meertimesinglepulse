@@ -242,18 +242,19 @@ class in_data:
 
     def fill_cal_info(self, jones_index, no_cal, cal_valid_after):
         t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
-        fn = np.loadtxt(jones_index,usecols=(0),dtype='str')
+        fn,refants = np.loadtxt(jones_index,usecols=(0,5),dtype='str',unpack=True)
         jonesfiles = []
         for i in range(len(fn)):
-            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i], time_post = cal_valid_after))
+            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i], time_post = cal_valid_after,refant=refants[i]))
 
         good=[]
         for o in self.observations:
             cfreq = np.mean(np.array(o['header']['FREQ']).astype(float))
+            array = o['header']['ANTENNAE'].split(",")
             o['jones'] = 'None'
             time = datetime.datetime.strptime(o['utc']+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
             for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
-                if jf.matches(time, cfreq):
+                if jf.matches(time, cfreq, array):
                     o['jones'] = jf.filename
                     break
             if not no_cal and o['jones'] == 'None':
@@ -329,7 +330,7 @@ class in_data:
 
 
 class jonesfile:
-    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5):
+    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5,refant="*"):
         self.filename=filename
         self.time=time
         self.mjd=mjd
@@ -337,10 +338,11 @@ class jonesfile:
         self.f_hi = f_hi*1e-6
         self.time_post = 3600.0 * time_post
         self.time_pre = 3600.0 * time_pre
+        self.refant = refant
 
-    def matches(self, time, cfreq):
+    def matches(self, time, cfreq, array):
         delta_t = time - self.time
-        return -self.time_pre < delta_t < self.time_post and self.f_hi > cfreq > self.f_lo
+        return -self.time_pre < delta_t < self.time_post and self.f_hi > cfreq > self.f_lo and (self.refant in array)
 
 if __name__ == "__main__":
     run_MTSP()
