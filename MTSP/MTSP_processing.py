@@ -640,7 +640,7 @@ class MTSP:
             pulses_per_bundle = nsub
 
 
-            plot_windows = make_plot_windows(onwindows)
+            plot_windows = make_plot_windows(onwindows,self.logger)
             totalw = 0
             for w in plot_windows:
                 self.logger.info("Plot window: {} -> {}".format(w[0],w[1]))

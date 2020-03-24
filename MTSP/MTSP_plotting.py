@@ -17,10 +17,10 @@ def inwindow(phase,ws,we):
     else:
         return phase >= ws or phase < we
 
-def make_plot_windows(on_regions):
+def make_plot_windows(on_regions,logger):
     plot_windows = []
     for region in on_regions:
-        width = region[1] - region[0]
+        width = max(region[1] - region[0],0.05)
 
 
         if width < 0.5:
