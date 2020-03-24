@@ -389,6 +389,12 @@ function make_plnfo_table(data) {
     cell.setAttribute('colspan',3);
     cell.appendChild(document.createTextNode(data['calibration']));
 
+    var row = tbl_body.insertRow();
+    var cell = row.insertCell();
+    cell.appendChild(document.createTextNode("JonesFile"));
+    var cell = row.insertCell();
+    cell.setAttribute('colspan',3);
+    cell.appendChild(document.createTextNode(data['jones']));
 
 
     var row = tbl_body.insertRow();
