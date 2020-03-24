@@ -16,7 +16,7 @@ from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, win
     install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, offset_ephemeris_phase
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
-    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped
+    plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped, plot_lrfs2, plot_p3evolution
 
 from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, process_bundle
 
@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.14"
-        self.updated = "2020-03-23"
+        self.version = "1.15"
+        self.updated = "2020-03-24"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -760,6 +760,16 @@ class MTSP:
             plotname = "{}.lrfs.png".format(utc)
             pl_nfo['output_data']['plots']['other']['lrfs'] = [plotname]
             plot_lrf_spec(dat, os.path.join(work_dir, plotname), psr['name'], plot_windows)
+
+            for i,plot_window in enumerate(plot_windows):
+                plotname = "{}.lrfs2_{}.png".format(utc, i)
+                pl_nfo['output_data']['plots']['other']['lrfs2'] = [plotname]
+                #plot_lrfs2(fulldat, os.path.join(work_dir, plotname), psr['name'], [0., 1.], offmask=fulloffmask)
+                plot_lrfs2(dat, os.path.join(work_dir, plotname), psr['name'], plot_window, offmask=offmask)
+
+            plotname = "{}.p3evolution_{}.png".format(utc, i)
+            pl_nfo['output_data']['plots']['other']['p3evolution'] = [plotname]
+            plot_p3evolution(dat, os.path.join(work_dir, plotname), psr['name'], offmask=offmask)
 
             plotname = "{}.2dfs.png".format(utc)
             pl_nfo['output_data']['plots']['other']['2dfs'] = [plotname]

@@ -580,3 +580,183 @@ def squash_images(work_dir,imglist):
         im2 = img.convert('RGB').convert('P', palette=Image.ADAPTIVE)
         im2.save(os.path.join(work_dir,filename), format='PNG')
 
+
+def plot_lrfs2(dat, plotname, psrname, plot_window=None, offmask=None, start=0, length=256):
+    nsub, npol, nbin = dat.shape
+    if nsub < start+length:
+        length = nsub-start
+    pw = plot_window
+
+    totalprof = np.mean(dat[start:length,0,:],axis=0)
+    total_sigma = np.std(dat[start:length,0,:],axis=0)
+
+    cmap=plt.get_cmap("OrRd")
+
+    I = np.array(dat[start:length,0,:])
+    I -= np.mean(I, axis=0)
+
+    fft = np.fft.rfft(I, axis=0)
+    CC = np.abs(fft)
+
+    freq = np.fft.rfftfreq(length)
+
+    mod_index = total_sigma/totalprof
+    padded = np.pad(CC, pad_width=((0, 0), (nbin, nbin)), mode='wrap')
+    totalprof = np.pad(totalprof, pad_width=(nbin,nbin), mode='wrap')
+    mod_index = np.pad(mod_index, pad_width=(nbin,nbin), mode='wrap')
+
+    # on-window only
+    if (offmask is None) or not (False in offmask):  # sometimes offmask is all True?!
+        inten = np.sum(padded, axis=1)
+    else:
+        offmask= np.pad(offmask, pad_width=(nbin,nbin), mode='wrap')  # padding
+        inten = np.zeros(len(padded))
+        for i in range(len(padded)):
+            for j in range(len(padded[i])):
+                if offmask[j] == False:
+                    inten[i] = inten[i] + padded[i][j]
+
+    mx = np.amax(inten)
+    ind = np.where(inten==mx)[0][0]
+    ffph_ = np.degrees(np.angle(fft[ind]))
+    xph = np.linspace(pw[0], pw[1], len(ffph_), endpoint=True)
+    p3 = 1. / freq[ind]
+
+    mod_mask = np.logical_and(mod_index < 3.0, mod_index > 0)
+
+    x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
+
+    totalprof /= np.amax(totalprof) # Normalise for plotting against modulation index
+    mod_index /= 3.
+
+    # PLOT
+
+    matplotlib.rc("font", size=6.)
+    matplotlib.rc("axes", linewidth=0.5)
+    matplotlib.rc("lines", linewidth=0.5)
+    #matplotlib.rc('text', usetex=True) # does not work
+
+    fig = plt.figure(figsize=(3.14961, 4.33071))  # 8cm x 11cm
+    plt.subplots_adjust(left=0.13, bottom=0.08, right=0.90, top=0.87, wspace=0., hspace=0.)
+
+    ax = plt.subplot2grid((5, 3), (0, 1), colspan=2)
+    plt.minorticks_on()
+    plt.scatter(xph, ffph_, marker=".", c="grey", s=3.)
+    ax.xaxis.set_label_position("top")
+    ax.xaxis.set_ticks_position("top")
+    plt.xlim(pw[0],pw[1])
+    plt.xlabel("phase")
+    plt.ylabel("FFT phase")
+    plt.tick_params(labeltop=True, labelbottom=False, which="both", bottom=False, top=True)
+
+    plt.subplot2grid((5, 3), (1, 0), rowspan=3)
+    plt.minorticks_on()
+    plt.plot(inten, freq, c="grey")
+    plt.axhline(y=freq[ind], c="red")
+    plt.ylim(freq[0], freq[-1])
+    plt.xlabel("intensity")
+    plt.ylabel("frequency")
+
+    plt.subplot2grid((5, 3), (1, 1), rowspan=3, colspan=2)
+    plt.imshow(padded[1:,:], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
+    plt.xlim(pw[0],pw[1])
+    plt.tick_params(labelleft=False, labelbottom=False)
+
+    ax2 = plt.subplot2grid((5, 3), (4, 1), colspan=2)
+    plt.minorticks_on()
+    ax2.yaxis.set_label_position("right")
+    ax2.yaxis.set_ticks_position("right")
+    plt.plot(x, totalprof, color='k')
+    plt.scatter(x[mod_mask], mod_index[mod_mask], color='gray', marker='.', s=1.5)
+    plt.xlim(pw[0], pw[1])
+    plt.xlabel("phase")
+
+    plt.suptitle("{} (P_3={} P)".format(psrname, p3))
+    plt.savefig(plotname, dpi=300)
+    #plt.savefig(plotname.replace(".png", ".pdf"))
+    plt.close(fig)
+
+
+def plot_p3evolution(dat, plotname, psrname, offmask=None, start=0, length=256, step=1):
+    nsub, npol, nbin = dat.shape
+    if nsub < start+length:
+        length = nsub-start
+
+    cmap = plt.get_cmap("OrRd")
+
+    p3_ = []
+    startno_ = []
+    freqs_ = []
+
+    for i in range(start, nsub-length, step):
+        I = np.array(dat[i:i+length, 0, :])
+        I -= np.mean(I, axis=0)
+
+        fft = np.fft.rfft(I, axis=0)
+        CC = np.abs(fft)
+        freq = np.fft.rfftfreq(length)
+
+        # on-window only
+        if offmask is None or not (False in offmask):  # sometimes offmask is all True?
+            inten = np.sum(CC, axis=1)
+        else:
+            inten = np.zeros(len(CC))
+            for ii in range(len(CC)):
+                for j in range(len(CC[ii])):
+                    if offmask[j] == False:
+                        inten[ii] = inten[ii] + CC[ii][j]
+
+        freqs_.append(inten)
+        mx = np.amax(inten)
+        ind = np.where(inten==mx)[0][0]
+        p3 = 1. / freq[ind]
+        p3_.append(p3)
+        startno_.append(i)
+
+    if len(freqs_) == 0:
+        wrn = "# WARNING: No P3 evolution plot (check data size)."
+        print(wrn)
+        fig = plt.figure(figsize=(3.14961, 4.33071))  # 8cm x 11cm
+        plt.title("{}".format(psrname))
+        plt.suptitle("{}".format(wrn))
+        plt.savefig(plotname, dpi=300)
+        plt.close(fig)
+        return
+
+    fre = np.sum(freqs_, axis=0)
+    x = np.linspace(0., 0.5, len(fre), endpoint=True)
+
+    # PLOT
+
+    matplotlib.rc("font", size=6.)
+    matplotlib.rc("axes", linewidth=0.5)
+    matplotlib.rc("lines", linewidth=0.5)
+    #matplotlib.rc('text', usetex=True) # does not work
+
+    fig = plt.figure(figsize=(3.14961, 4.33071))  # 8cm x 11cm
+    plt.subplots_adjust(left=0.13, bottom=0.08, right=0.90, top=0.87, wspace=0., hspace=0.)
+
+    plt.subplot2grid((5, 3), (0, 0), rowspan=4)
+    plt.minorticks_on()
+    plt.scatter(p3_, startno_, marker=".", c="grey", s=2.)
+    plt.ylim(startno_[0], startno_[-1])
+    plt.xlabel("P_3")
+    plt.ylabel("start period no.")
+
+    plt.subplot2grid((5, 3), (0, 1), rowspan=4, colspan=2)
+    plt.imshow(freqs_, origin="lower", cmap=cmap, interpolation='none', aspect='auto', extent=[0, 0.5, 0, startno_[-1]])
+    plt.xlim(0., 0.5)
+    plt.tick_params(labelleft=False, labelbottom=False)
+
+    ax = plt.subplot2grid((5, 3), (4, 1), colspan=2)
+    ax.yaxis.set_label_position("right")
+    ax.yaxis.set_ticks_position("right")
+    plt.minorticks_on()
+    plt.plot(x, fre, color='k')
+    plt.xlim(0, 0.5)
+    plt.xlabel("frequency")
+
+    plt.suptitle("{}".format(psrname))
+    plt.savefig(plotname, dpi=300)
+    #plt.savefig(plotname.replace(".png", ".pdf"))
+    plt.close(fig)
