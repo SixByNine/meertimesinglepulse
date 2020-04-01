@@ -225,7 +225,8 @@ def parse_obsheader(hdrfile):
     with open(hdrfile) as h:
         for line in h:
             e=line.split(maxsplit=2)
-            hdr[e[0]]=e[1]
+            if len(e) > 1:
+                hdr[e[0]]=e[1]
     return hdr
 
 
@@ -251,7 +252,13 @@ class in_data:
         good=[]
         for o in self.observations:
             cfreq = np.mean(np.array(o['header']['FREQ']).astype(float))
-            array = o['header']['ANTENNAE'].split(",")
+            if 'ANTENNAE' in o['header']:
+                array = o['header']['ANTENNAE'].split(",")
+            else:
+                self.logger.warn("Warning {} - no array information".format(o['uid']))
+                array=[]
+                for i in range(64):
+                    array.append("m{:03d}".format(i))
             o['jones'] = 'None'
             time = datetime.datetime.strptime(o['utc']+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
             for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
