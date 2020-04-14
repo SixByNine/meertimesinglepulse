@@ -172,6 +172,10 @@ class MTSP:
                 self.logger.info("No Calibration performed")
                 apply_pol_cal(avT,cal=None)
                 pl_nfo['calibration'] = "BasisCorrection"
+            elif jones == "PreCal":
+                self.logger.info("Pre Calibration applied for this data")
+                apply_pol_cal(avT,cal=None)
+                pl_nfo['calibration'] = "BasisCorrection"
             else:
                 self.logger.info("Apply Calibration from {}".format(jones))
                 cal = psrchive.ManualPolnCalibrator(jones)
@@ -474,6 +478,8 @@ class MTSP:
 
                 if jones == "None":
                     self.logger.warn("No polarisation calibration")
+                elif jones == "PreCal":
+                    self.logger.info("Pre calibration applied")
                 else:
                     self.logger.info("Using {} for pol calibration".format(jones))
 

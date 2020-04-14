@@ -26,7 +26,7 @@ global_process_one_pulse = None
 def initialise_process_one_pulse(channel_mask, bands, raw_pulses, work_dir, nchan_scrunch, ar, jones):
     global global_process_one_pulse
     # Create calibration object (per thread) if required
-    if jones == "None":
+    if jones == "None" or jones == "PreCal":
         cal = None
     else:
         cal = psrchive.ManualPolnCalibrator(jones)

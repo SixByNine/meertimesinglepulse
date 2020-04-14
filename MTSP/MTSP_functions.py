@@ -23,10 +23,11 @@ def install_ephemeris(eph, psr):
     with open(eph) as f:
         for line in f:
             e = line.split()
-            if e[0] == "RM":
-                psr['info']['rm'] = float(e[1])
-            if e[0] == "DM":
-                psr['info']['dm'] = float(e[1])
+            if len(e) > 0:
+                if e[0] == "RM":
+                    psr['info']['rm'] = float(e[1])
+                if e[0] == "DM":
+                    psr['info']['dm'] = float(e[1])
 
 def apply_pol_cal(archive,cal=None):
     """
@@ -53,7 +54,7 @@ def offset_ephemeris_phase(parfile, delay=None):
     with open(parfile) as f:
         for line in f:
             e=line.split()
-            if e[0].startswith("TZRMJD"):
+            if len(e) > 0 and e[0].startswith("TZRMJD"):
                 tzrmjd=Decimal(e[1]) + delay_mjd
             else:
                 par.append(line)
@@ -68,7 +69,7 @@ def override_dm(parfile, dm):
     with open(parfile) as f:
         for line in f:
             e=line.split()
-            if e[0].startswith("DM"):
+            if len(e) > 0 and e[0].startswith("DM"):
                 pass
             else:
                 par.append(line)

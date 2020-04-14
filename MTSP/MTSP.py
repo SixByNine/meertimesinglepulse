@@ -242,7 +242,8 @@ class in_data:
         except ValueError:
             return False
 
-    def fill_cal_info(self, jones_index, no_cal, cal_valid_after):
+    def fill_cal_info(self, jones_index, no_cal, cal_valid_after, precal_after="2020-04-11-00:00:00"):
+        precal_after = datetime.datetime.strptime(precal_after+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
         t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
         fn,refants = np.loadtxt(jones_index,usecols=(0,5),dtype='str',unpack=True)
         jonesfiles = []
@@ -261,14 +262,18 @@ class in_data:
                     array.append("m{:03d}".format(i))
             o['jones'] = 'None'
             time = datetime.datetime.strptime(o['utc']+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
-            for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
-                if jf.matches(time, cfreq, array):
-                    o['jones'] = jf.filename
-                    break
-            if not no_cal and o['jones'] == 'None':
-                self.logger.warn("Discard {} - No calibration file".format(o['uid']))
-            else:
+            if time > precal_after:
+                o['jones'] = 'PreCal'
                 good.append(o)
+            else:
+                for jf in sorted(jonesfiles, key=lambda x: x.time, reverse=True):
+                    if jf.matches(time, cfreq, array):
+                        o['jones'] = jf.filename
+                        break
+                if not no_cal and o['jones'] == 'None':
+                    self.logger.warn("Discard {} - No calibration file".format(o['uid']))
+                else:
+                    good.append(o)
         self.observations = good
 
 
