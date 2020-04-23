@@ -545,7 +545,7 @@ class MTSP:
             # Set up for async processing of bundles
             self.logger.info("Process bundles with {} threads".format(self.nthread))
 
-            pl_nfo['npulses'] = pulses
+            pl_nfo['npulses'] = len(pulses)
             pl_nfo['nbundles'] = len(bundles)
 
             threadpool = multiprocessing.Pool(processes=self.nthread)

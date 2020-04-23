@@ -90,6 +90,8 @@ def get_snr(archive,std):
     psf.set_standard(std.get_Integration(0).get_Profile(0,0))
     psf.set_Profile(_archive.get_Integration(0).get_Profile(0,0))
     snr = psf.get_snr()
+    if np.isnan(snr):
+        snr=0
     return snr
 
 def clean_firststage(archive,std):
@@ -172,7 +174,7 @@ def mask_to_windows(on,off):
 def windows_to_mask(window,phases):
     window = np.array(window)
     window = window%1.0
-    if window[0] < window[1]:
+    if window[0] <= window[1]:
         mask = np.logical_and(phases > window[0], phases <= window[1])
     else:
         mask = np.logical_or(phases > window[0], phases <= window[1])
