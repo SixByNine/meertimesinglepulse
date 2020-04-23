@@ -28,8 +28,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.16"
-        self.updated = "2020-04-14"
+        self.version = "1.17"
+        self.updated = "2020-04-23"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -185,36 +185,43 @@ class MTSP:
 
             avT.convert_state(b"Stokes")
 
-            self.logger.info("RFI Clean (stage 1)")
+            self.logger.info("RFI Clean (remove pre-determined channels)")
             # 2. Initial cleaning
             clean_input = avT.clone()
             clean_input.remove_baseline()
             clean_input.dedisperse()
             clean_input.pscrunch()
 
-            zapmask = clean_firststage(clean_input, std)
-            channel_mask = np.arange(len(zapmask))[zapmask]
+            # We might have specified channels to remove ahead of time.
+            zap_info = pl_nfo['zap_info']
+            channel_mask = zap_info['chanlist']
+            apply_channel_mask(clean_input, channel_mask)
 
-            clean = clean_input.clone()
+            if zap_info['auto_zap']:
+                self.logger.info("RFI Clean (stage 1)")
+                zapmask = clean_firststage(clean_input, std)
+                channel_mask = np.arange(len(zapmask))[zapmask]
 
-            apply_channel_mask(clean, channel_mask)
+                clean = clean_input.clone()
 
-            # 3. Find on/off regions
-            on, off = get_onoff(clean, std)
-            # Convert to window and back to mask to deal with differnt numbers of bins
-            on_regions, off_regions = mask_to_windows(on, off)
+                apply_channel_mask(clean, channel_mask)
 
-            off = windows_to_mask(off_regions[0], np.linspace(0.0, 1.0, avT.get_nbin(), endpoint=False))
-            for off_region in off_regions:
-                off = np.logical_or(off,
-                                    windows_to_mask(off_region,
-                                                    np.linspace(0.0, 1.0, avT.get_nbin(), endpoint=False)))
+                # 3. Find on/off regions
+                on, off = get_onoff(clean, std)
+                # Convert to window and back to mask to deal with differnt numbers of bins
+                on_regions, off_regions = mask_to_windows(on, off)
 
-            # 4. Second stage cleaning
-            self.logger.info("RFI Clean (stage 2)")
-            zapmask = clean_secondstage(clean_input, off)
+                off = windows_to_mask(off_regions[0], np.linspace(0.0, 1.0, avT.get_nbin(), endpoint=False))
+                for off_region in off_regions:
+                    off = np.logical_or(off,
+                                        windows_to_mask(off_region,
+                                                        np.linspace(0.0, 1.0, avT.get_nbin(), endpoint=False)))
 
-            channel_mask = np.arange(len(zapmask))[zapmask]
+                # 4. Second stage cleaning
+                self.logger.info("RFI Clean (stage 2)")
+                zapmask = clean_secondstage(clean_input, off)
+
+                channel_mask = np.arange(len(zapmask))[zapmask]
 
             # 4.1 Output calibrated and cleaned file
             self.logger.info("Output calibrated and cleaned file {}.avTCz".format(utc))

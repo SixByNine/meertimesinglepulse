@@ -24,6 +24,8 @@ def run_MTSP():
     parser.add_argument("-E", "--ephdir", default=MTSP_settings['ephdir'], help="Ephemeris directory")
     parser.add_argument("-J", "--jonesidx", default=MTSP_settings['jones_index'], help="Jones calibration files index")
     parser.add_argument("-i", "--psrinfo", default=MTSP_settings['psrinfo'], help="Pulsar info file")
+    parser.add_argument("-z", "--zaplist", default=MTSP_settings['zaplist'], help="list of channels to always zap")
+    parser.add_argument("-Z", "--zapdir", default=MTSP_settings['zapdir'], help="directory to look for obs-specific zap files")
     parser.add_argument("--dm-override", default=MTSP_settings['dm_override'], help="Pulsar DM override file")
     parser.add_argument("--rm-override", default=MTSP_settings['rm_override'], help="Pulsar RM override file")
     parser.add_argument("-I", "--input-root", default=MTSP_settings['inputroot'], help="Input data root file")
@@ -80,6 +82,8 @@ def run_MTSP():
                           ephemeris_dir=args.ephdir)
 
         dat.fill_cal_info(args.jonesidx, args.no_calibrate,args.cal_valid_after)
+
+        dat.fill_zap_info(args.zaplist, args.zapdir)
 
         logger.info("Found {} observations to process".format(len(dat.observations)))
         obslist = dat.observations
@@ -275,6 +279,40 @@ class in_data:
                 else:
                     good.append(o)
         self.observations = good
+
+
+    def fill_zap_info(self, zaplist, zapdir):
+        if zaplist is None:
+            default_zap_info = {'use_defaults': True, 'auto_zap':True, 'chan_list':[], 'nchan': 1024, 'valid_bands':['1284','1124','1444']}
+        else:
+            with open(zaplist) as f:
+                default_zap_info = json.load(f)
+
+        def get_adjusted_chans(zi, nchan):
+            znchan = zi['nchan']
+            shift = int((znchan - nchan) // 2)
+            ret = np.array(zi['chan_list']) - shift
+            mask = np.logical_and(ret >= 0, ret < nchan)
+            return [int(c) for c in ret[mask]]
+
+        for o in self.observations:
+            nchan = o['header']['SEARCH_OUTNCHAN']
+
+
+            zapfile = os.path.join(zapdir, o['uid']+".zap")
+            if os.path.exists(zapfile):
+                with open(zapfile) as f:
+                    zap_info = json.load(f)
+                    zap_info['chanlist'] = get_adjusted_chans(zap_info, nchan)
+                    zap_info['nchans'] = nchan
+                    if zap_info['use_defaults']:
+                        zap_info['chanlist'] = np.concatenate((zap_info['chanlist'], get_adjusted_chans(default_zap_info, nchan)))
+            else:
+                zap_info = default_zap_info.copy()
+                zap_info['chan_list'] = get_adjusted_chans(default_zap_info, nchan)
+                zap_info['nchan'] = nchan
+            o['zap_info'] = zap_info
+
 
 
 

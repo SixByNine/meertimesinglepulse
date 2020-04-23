@@ -102,6 +102,8 @@ def clean_firststage(archive,std):
     psf.set_standard(std.get_Integration(0).get_Profile(0,0))
     mse=np.zeros(archive.get_nchan())
     snr=np.zeros(archive.get_nchan())
+    pre_weights = archive.get_weights()[0]
+    pre_mask = pre_weights>0
     for i in range(archive.get_nchan()):
         psf.set_Profile(archive.get_Integration(0).get_Profile(0,i))
         psf.compute()
@@ -111,13 +113,19 @@ def clean_firststage(archive,std):
             snr[i]=1
             mse[i]=0
     stat=mse/snr
-    stat -= np.median(stat)
-    q25, q75 = np.percentile(stat, 25), np.percentile(stat, 75)
+
+    # Compute statistics after masking pre-determined bad channels.
+    stat -= np.median(stat[pre_mask])
+    q25, q75 = np.percentile(stat[pre_mask], 25), np.percentile(stat[pre_mask], 75)
+
     iqr = q75 - q25
     cut_off = iqr * 1.5
     lower, upper = q25 - cut_off, q75 + cut_off
-    zap = np.logical_or(stat > upper,stat < lower)
-    zap = np.logical_or(mse==0,zap)
+
+    zap = np.logical_or(stat > upper, stat < lower)
+    zap = np.logical_or(mse==0, zap)
+    zap = np.logical_or(zap, np.logical_not(pre_mask))
+
     return zap
 
 
@@ -238,16 +246,21 @@ def clean_secondstage(archive,offpulse):
     archive = archive.clone()
     archive.dedisperse() # Needs to be dedispersed to make the windows make sense.
 
+    pre_weights = archive.get_weights()[0]
+    pre_mask = pre_weights>0
+
     data = archive.get_data()[0,0,:,:]
 
     stat = np.std(data[:,offpulse],axis=1)
 
-    stat -= np.median(stat)
-    q25, q75 = np.percentile(stat, 25), np.percentile(stat, 75)
+    stat -= np.median(stat[pre_mask])
+    q25, q75 = np.percentile(stat[pre_mask], 25), np.percentile(stat[pre_mask], 75)
     iqr = q75 - q25
     cut_off = iqr * 1.5
     lower, upper = q25 - cut_off, q75 + cut_off
-    zap = np.logical_or(stat > upper,stat < lower)
+    zap = np.logical_or(stat > upper, stat < lower)
+
+    zap = np.logical_or(zap, np.logical_not(pre_mask)) # should already be zapped, but just in case...
 
     return zap
 

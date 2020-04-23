@@ -14,3 +14,5 @@ MTSP_settings['jones_index'] = '/home/mkeith/MTSP/jones.index'
 MTSP_settings['threads'] = 1
 MTSP_settings['pulse_bundle_size'] = 256
 MTSP_settings['cal_valid_after'] = 8
+MTSP_settings['zaplist'] = '/home/mkeith/MTSP/zap1284.json'
+MTSP_settings['zapdir'] = '/home/mkeith/MTSP/obs_zaps'
