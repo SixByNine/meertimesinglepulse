@@ -24,12 +24,12 @@ from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, p
 class MTSP:
     def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16):
         self.dspsr = 'dspsr'
-        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1']
+        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1'] # , '-t',"{}".format(threads)]
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.15"
-        self.updated = "2020-03-24"
+        self.version = "1.16"
+        self.updated = "2020-04-14"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
