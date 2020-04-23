@@ -299,14 +299,15 @@ class in_data:
             nchan = int(o['header']['SEARCH_OUTNCHAN'])
 
 
-            zapfile = os.path.join(zapdir, o['uid']+".zap")
+            zapfile = os.path.join(zapdir, o['utc']+".zap")
             if os.path.exists(zapfile):
                 with open(zapfile) as f:
                     zap_info = json.load(f)
-                    zap_info['chanlist'] = get_adjusted_chans(zap_info, nchan)
+                    zap_info['chan_list'] = get_adjusted_chans(zap_info, nchan)
                     zap_info['nchans'] = nchan
                     if zap_info['use_defaults']:
-                        zap_info['chanlist'] = np.concatenate((zap_info['chanlist'], get_adjusted_chans(default_zap_info, nchan)))
+                        zap_info['chan_list'] = [int(c) for c in np.unique(np.concatenate((zap_info['chan_list'], get_adjusted_chans(default_zap_info, nchan))))]
+                    self.logger.info("Use custom zaplist for {}".format(o['uid']))
             else:
                 zap_info = default_zap_info.copy()
                 zap_info['chan_list'] = get_adjusted_chans(default_zap_info, nchan)
