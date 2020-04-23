@@ -193,8 +193,8 @@ class MTSP:
             clean_input.pscrunch()
 
             # We might have specified channels to remove ahead of time.
-            zap_info = pl_nfo['zap_info']
-            channel_mask = zap_info['chanlist']
+            zap_info = input_data['zap_info']
+            channel_mask = zap_info['chan_list']
             apply_channel_mask(clean_input, channel_mask)
 
             if zap_info['auto_zap']:

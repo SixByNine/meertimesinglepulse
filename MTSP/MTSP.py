@@ -296,7 +296,7 @@ class in_data:
             return [int(c) for c in ret[mask]]
 
         for o in self.observations:
-            nchan = o['header']['SEARCH_OUTNCHAN']
+            nchan = int(o['header']['SEARCH_OUTNCHAN'])
 
 
             zapfile = os.path.join(zapdir, o['uid']+".zap")
