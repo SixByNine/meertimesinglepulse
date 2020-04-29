@@ -6,6 +6,7 @@ import scipy.interpolate as interp
 import psrchive
 
 import sklearn.gaussian_process as gp
+from sklearn.preprocessing import StandardScaler
 
 from decimal import Decimal
 
@@ -369,11 +370,13 @@ def gp_smooth(dat,mask):
         off_x = off_x[ii]
         off_y = off_y[ii]
 
+    scl = StandardScaler()
+    off_y = scl.fit_transform(off_y.reshape(-1, 1)).flatten()
 
-    k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1e-4)
+    k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1.0)
     r = gp.GaussianProcessRegressor(kernel=k)
     r.fit(np.array(off_x).reshape((-1,1)),off_y)
-    model = r.predict(x.reshape((-1,1)))
+    model = scl.inverse_transform(r.predict(x.reshape((-1,1))))
 
 
     clean = np.reshape(flat-model,(nsub,nbin))
