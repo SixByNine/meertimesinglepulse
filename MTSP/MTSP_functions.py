@@ -348,10 +348,29 @@ def gp_smooth(dat,mask):
     flat = np.reshape(dat,(-1))
     x    = np.linspace(0,nsub,nbin*nsub,endpoint=False)
     xx   = x.reshape(nsub,nbin)
-    off_x = np.mean(xx[:,mask],axis=1)
-    off_y = np.mean(dat[:,mask],axis=1)
 
-    k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1.0)
+
+    ox = xx[:,mask].flatten()
+    oy = dat[:,mask].flatten()
+
+    nn = np.sum(mask)
+    if nn < 4:
+        off_x = ox
+        off_y = oy
+    else:
+        ii = np.sort(np.random.choice(len(ox), size=nsub * 4, replace=False))
+        off_x = ox[ii]
+        off_y = oy[ii]
+
+        off_x = np.concatenate((off_x, ox[::nn], ox[nn // 4::nn]))
+        off_y = np.concatenate((off_y, oy[::nn], oy[nn // 4::nn]))
+
+        ii = np.argsort(off_x)
+        off_x = off_x[ii]
+        off_y = off_y[ii]
+
+
+    k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1e-4)
     r = gp.GaussianProcessRegressor(kernel=k)
     r.fit(np.array(off_x).reshape((-1,1)),off_y)
     model = r.predict(x.reshape((-1,1)))

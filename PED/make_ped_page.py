@@ -54,6 +54,10 @@ class Result:
         self.pvalL=self.dict['p-val_L']
 
 
+def cell_hd(f,val,err=None):
+        f.write("<th>{}</th>".format(val))
+
+
 
 def cell(f,val,err=None):
     if isinstance(val,float):
@@ -71,32 +75,33 @@ with open("all.html","w") as html:
     html.write("<html>")
     html.write("<body>")
 
-    html.write("<table>")
+    html.write("<table class='pedtable'>")
     html.write("<tr>")
-    cell(html,"PSR")
-    cell(html,"Obs")
-    cell(html,"BestModel")
-    cell(html,"L")
-    cell(html,"LL")
-    cell(html,"N")
-    cell(html,"iG")
-    cell(html,"iGN")
-    cell(html,"NullFrac")
-    cell(html,"Best Chisq")
-    cell(html,"Best P-val")
-    cell(html,"L Chisq")
-    cell(html,"LL Chisq")
-    cell(html,"N Chisq")
-    cell(html,"iG Chisq")
-    cell(html,"iGN Chisq")
-    cell(html, "Npulse")
-    cell(html, "ZapFrac")
-    cell(html, "log")
-    cell(html, "bestplots")
-    cell(html, "histplots")
-    cell(html, "chisqplots")
-    cell(html, "cornerplots")
-    cell(html, "nestplots")
+    cell_hd(html,"PSR")
+    cell_hd(html,"Obs")
+    cell_hd(html,"BestModel")
+    cell_hd(html,"L")
+    cell_hd(html,"LL")
+    cell_hd(html,"N")
+    cell_hd(html,"iG")
+    cell_hd(html,"iGN")
+    cell_hd(html,"NullFrac")
+    cell_hd(html,"Best Chisq")
+    cell_hd(html,"Best P-val")
+    cell_hd(html,"L Chisq")
+    cell_hd(html,"LL Chisq")
+    cell_hd(html,"N Chisq")
+    cell_hd(html,"iG Chisq")
+    cell_hd(html,"iGN Chisq")
+    cell_hd(html, "Npulse")
+    cell_hd(html, "ZapFrac")
+    cell_hd(html, "log")
+    cell_hd(html, "bestplots")
+    cell_hd(html, "histplots")
+    cell_hd(html, "chisqplots")
+    cell_hd(html, "cornerplots")
+    cell_hd(html, "nestplots")
+    cell_hd(html, "tags")
     html.write("</tr>")
 
     nullf=[]
@@ -119,11 +124,14 @@ with open("all.html","w") as html:
             obslist=np.array(obslist)
             if len(obslist) < 5:
                 print("error",psr)
-                html.write("<tr>")
+                html.write("<tr id='{}_{}'>".format(psr,obs.replace(":","_")))
                 cell(html,psr)
                 celllink(html, obs, "../singlepulse/?psr={}&utc={}&freq=1284".format(psr, obs))
                 cell(html,"ERROR")
                 celllink(html, "log", os.path.join(obsdir.path, "log"))
+                for i in range(20):
+                    cell(html,"--")
+                html.write("<td><div class='tags'></div></td>")
                 html.write("</tr>")
                 continue
 
@@ -161,7 +169,7 @@ with open("all.html","w") as html:
 
             nf = bestres.nullfrac
             nfe=bestres.nullfrac_e
-            html.write("<tr>")
+            html.write("<tr id='{}_{}'>".format(psr,obs.replace(":","_")))
             cell(html,psr)
             celllink(html,obs,"../singlepulse/?psr={}&utc={}&freq=1284".format(psr,obs))
             cell(html,bestmodel)
@@ -215,6 +223,7 @@ with open("all.html","w") as html:
                     for r in obslist:
                         f.write("<div style='float:left'><p>{}</p><img src='{}'></div>".format(r.model,os.path.join(r.dirname, "{}.png".format(p))))
 
+            html.write("<td><div class='tags'></div></td>")
             html.write("</tr>")
             print(psr,obs,bestmodel, odds,nf)
 

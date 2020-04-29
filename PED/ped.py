@@ -467,7 +467,8 @@ class PedResult:
             if count > 10:
                 edges.append(initial_edges[i + 1])
                 count = 0
-        edges.append(initial_edges[-1])
+        if count > 0:
+            edges.append(initial_edges[-1])
         on_edges = np.array(edges)
         off_edges = np.histogram_bin_edges(self.data.offvals, bins='auto')
         return on_edges, off_edges
@@ -530,6 +531,8 @@ class PedResult:
         x = np.linspace(min(self.on_edges[0], self.off_edges[0]), max(self.on_edges[-1], self.on_edges[-1]), 1000)
 
         ax1 = plt.subplot(111)
+
+        print(self.on_edges)
 
         n, _, _ = ax1.hist(self.data.onvals, color='gray', alpha=0.7, histtype='bar', edgecolor='k', density=True,
                            bins=self.on_edges, label='Data on-pulse')
