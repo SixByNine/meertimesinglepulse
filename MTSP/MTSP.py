@@ -41,6 +41,7 @@ def run_MTSP():
     parser.add_argument("--cal-valid-after", type=float, default=MTSP_settings['cal_valid_after'], help="Hours a calibrator remains valid after the epoch")
     parser.add_argument("-w", "--wait", action='store_true', help="Add some time delays if launching many jobs")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
+    parser.add_argument("--done-since", dtype=float, help="Don't reprocess files processed with this version or later")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
     args = parser.parse_args()
@@ -80,6 +81,8 @@ def run_MTSP():
         dat.fill_psr_dict(template_dir=args.stddir, \
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
+
+        dat.check_already_done(args.done_since)
 
         dat.fill_cal_info(args.jonesidx, args.no_calibrate,args.cal_valid_after)
 
@@ -350,6 +353,32 @@ class in_data:
             good.append(o)
 
         self.observations = good
+
+    def check_already_done(self, good_since):
+        if good_since==None:
+            return # We re-process all!
+        # look for existing output
+        good=[]
+        for input_data in self.observations:
+            skip=False
+            utc = input_data['utc']
+            psr = input_data['psr']
+            output_root = os.path.join(self.outdir, psr['name'], utc)
+            for bd in os.scandir(output_root):
+                self.logger.debug("Looking for pipeline_info.json in {}".format(bd.path))
+                if bd.is_dir():
+                    fn = os.path.join(bd.path, "plots", "pipeline_info.json")
+                    if os.path.isfile(fn):
+                        with open(fn) as f:
+                            pl_nfo = json.load(f)
+                            ver = float(pl_nfo['version']['stage3'])
+                            if ver > good_since:
+                                skip=True
+                                self.logger.debug("{} {} already processed with version {}".format(psr,utc,ver))
+            if not skip:
+                good.append(input_data)
+        self.observations=good
+
 
     def scan_directory(self, directory, psrmask="J", utcmask="2"):
         # scan pulsar directores
