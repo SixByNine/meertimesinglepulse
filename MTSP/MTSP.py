@@ -9,7 +9,7 @@ import datetime
 import json
 import argparse
 
-from MeerTime_defaults import MTSP_settings
+from MTSP_defaults import MTSP_settings
 from MTSP_processing import MTSP
 
 
@@ -65,7 +65,7 @@ def run_MTSP():
         psrinfo = read_psr_info(args.psrinfo)
         read_psr_override(args.dm_override, psrinfo, key='dm')
         read_psr_override(args.rm_override, psrinfo, key='rm')
-        dat = MTSP_dataset(logger)
+        dat = MTSP_settings['datasetclass'](logger)
         if args.psrlist is None:
             dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc)
         else:
@@ -226,21 +226,6 @@ def read_psr_override(file, psrinfo, key='dm'):
                     psrinfo[e[0]]['{}_override'.format(key)] = 'Yes'
     return psrinfo
 
-
-class jonesfile:
-    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5,refant="*"):
-        self.filename=filename
-        self.time=time
-        self.mjd=mjd
-        self.f_lo = f_lo*1e-6
-        self.f_hi = f_hi*1e-6
-        self.time_post = 3600.0 * time_post
-        self.time_pre = 3600.0 * time_pre
-        self.refant = refant
-
-    def matches(self, time, cfreq, array):
-        delta_t = time - self.time
-        return -self.time_pre < delta_t < self.time_post and self.f_hi > cfreq > self.f_lo and (self.refant in array)
 
 if __name__ == "__main__":
     run_MTSP()

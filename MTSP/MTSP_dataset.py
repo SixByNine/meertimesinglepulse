@@ -4,8 +4,6 @@ import os
 
 import numpy as np
 
-from MTSP import jonesfile
-
 
 class MTSP_dataset:
     def __init__(self, logger):
@@ -21,11 +19,14 @@ class MTSP_dataset:
 
     def fill_cal_info(self, jones_index, no_cal, cal_valid_after, precal_after="2020-04-11-00:00:00"):
         precal_after = datetime.datetime.strptime(precal_after+"+0000", "%Y-%m-%d-%H:%M:%S%z").timestamp()
-        t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
-        fn,refants = np.loadtxt(jones_index,usecols=(0,5),dtype='str',unpack=True)
         jonesfiles = []
-        for i in range(len(fn)):
-            jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i], time_post = cal_valid_after,refant=refants[i]))
+        try:
+            t, mjd, f_lo, f_hi = np.loadtxt(jones_index,usecols=(1,2,3,4),unpack=True)
+            fn,refants = np.loadtxt(jones_index,usecols=(0,5),dtype='str',unpack=True)
+            for i in range(len(fn)):
+                jonesfiles.append(jonesfile(fn[i],t[i],mjd[i],f_lo[i],f_hi[i], time_post = cal_valid_after,refant=refants[i]))
+        except ValueError as err:
+            self.logger.warn("Could not read jones file '{}'".format(jones_index))
 
         good=[]
         for o in self.observations:
@@ -198,3 +199,20 @@ class MTSP_dataset:
                 if len(e) > 1:
                     hdr[e[0]]=e[1]
         return hdr
+
+class jonesfile:
+    def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5,refant="*"):
+        self.filename=filename
+        self.time=time
+        self.mjd=mjd
+        self.f_lo = f_lo*1e-6
+        self.f_hi = f_hi*1e-6
+        self.time_post = 3600.0 * time_post
+        self.time_pre = 3600.0 * time_pre
+        self.refant = refant
+
+    def matches(self, time, cfreq, array):
+        delta_t = time - self.time
+        return -self.time_pre < delta_t < self.time_post and self.f_hi > cfreq > self.f_lo and (self.refant in array)
+
+
