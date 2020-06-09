@@ -1,4 +1,4 @@
-from MTSP import MTSP_dataset
+from MTSP_dataset import MTSP_dataset
 
 MTSP_settings = {}
 MTSP_settings['inputroot'] = '/fred/oz005/search'

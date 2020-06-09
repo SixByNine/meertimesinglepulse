@@ -1,6 +1,6 @@
 import os
 
-from MTSP import MTSP_dataset, parse_obsheader
+from MTSP_dataset import MTSP_dataset
 
 
 class PRESS_dataset(MTSP_dataset):
@@ -28,7 +28,7 @@ class PRESS_dataset(MTSP_dataset):
                                     if sf.name.endswith(".sf"):
                                         sf_files.append(sf.path)
                                     if sf.name == "obs.header":
-                                        observation['header'] = parse_obsheader(sf.path)
+                                        observation['header'] = self.parse_obsheader(sf.path)
                                 if len(sf_files) > 0:
                                     observation['bands'].append({'name': "{:.0f}".format(float(bd.name)),
                                                                  'sf_files': sorted(sf_files)})
