@@ -9,7 +9,7 @@ import datetime
 import json
 import argparse
 
-from MTSP_defaults import MTSP_settings
+from MeerTime_defaults import MTSP_settings
 from MTSP_processing import MTSP
 
 
@@ -65,7 +65,7 @@ def run_MTSP():
         psrinfo = read_psr_info(args.psrinfo)
         read_psr_override(args.dm_override, psrinfo, key='dm')
         read_psr_override(args.rm_override, psrinfo, key='rm')
-        dat = in_data(logger)
+        dat = MTSP_dataset(logger)
         if args.psrlist is None:
             dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc)
         else:
@@ -237,7 +237,7 @@ def parse_obsheader(hdrfile):
     return hdr
 
 
-class in_data:
+class MTSP_dataset:
     def __init__(self, logger):
         self.observations = []
         self.logger = logger
@@ -386,6 +386,11 @@ class in_data:
         self.logger.info("{} observations still to process".format(len(self.observations)))
 
 
+
+    def create_observation(self, psrname, utc):
+        observation = {'psr': psrname, 'utc': utc, 'bands': [], 'uid': "{}_{}".format(psrname, utc)}
+        return observation
+
     def scan_directory(self, directory, psrmask="J", utcmask="2"):
         # scan pulsar directores
         for pd in os.scandir(directory):
@@ -397,7 +402,7 @@ class in_data:
                     if ud.is_dir() and ud.name.startswith(utcmask):
                         utc = ud.name
                         self.logger.debug("Looking for data at UTC ={}".format(utc))
-                        observation = {'psr': psrname, 'utc': utc, 'bands': [], 'uid': "{}_{}".format(psrname, utc)}
+                        observation = self.create_observation(psrname, utc)
                         # scan for band data
                         for bd in os.scandir(ud.path):
                             if bd.is_dir() and self.isfloat(bd.name):
@@ -413,8 +418,6 @@ class in_data:
                                                                  'sf_files': sorted(sf_files)})
                         if len(observation['bands']) > 0:
                             self.observations.append(observation)
-
-
 
 class jonesfile:
     def __init__(self,filename, time, mjd, f_lo,f_hi, time_pre=0, time_post=4.5,refant="*"):
