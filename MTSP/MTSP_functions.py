@@ -318,9 +318,10 @@ def make_new_predictor(ar,work_dir,logger):
 
     eph=os.path.join(work_dir,"tmp.eph")
     ar.get_ephemeris().unload(eph)
+    site=ar.get_telescope()
 
     cmd=["tempo2","-f",eph,"-pred"]
-    cmd.append("MeerKAT {:.2f} {:.2f} {} {} 12 2 3600".format(start,end,fstart,fend))
+    cmd.append("{} {:.2f} {:.2f} {} {} 12 2 3600".format(site,start,end,fstart,fend))
     logger.info("Run tempo2 to make predictor")
     logger.info("run '{}'".format(print_args(cmd)))
     proc=subprocess.Popen(cmd,cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE)

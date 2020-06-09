@@ -24,7 +24,7 @@ from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, p
 class MTSP:
     def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16, dspsr_extra_options=[]):
         self.dspsr = 'dspsr'
-        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', '-t',"{}".format(threads)]
+        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-t',"{}".format(threads)]
         self.dspsr_options.extend(dspsr_extra_options)
         self.workdir = workdir
         self.outdir = outdir
@@ -430,12 +430,11 @@ class MTSP:
             pl_nfo['processing_log']['single'].append("Processing with {} threads".format(self.nthread))
 
 
-            ##### I'm pretty sure this is no longer used...
-            #self.logger.info("load predictor from fold data...")
-            #avTCz_name = os.path.join(pl_nfo['output_root'], 'fold', pl_nfo['output_data']['fold']['avTCz'])
-            #avTCz = psrchive.Archive_load(avTCz_name)
-            #pred = make_new_predictor(avTCz, work_dir, self.logger)
-            #####
+            avTCz_name = os.path.join(pl_nfo['output_root'], 'fold', pl_nfo['output_data']['fold']['avTCz'])
+
+            self.logger.info("load predictor from fold data...")
+            avTCz = psrchive.Archive_load(avTCz_name)
+            pred = make_new_predictor(avTCz, work_dir, self.logger)
 
             ompenv = os.environ.copy()
             ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
