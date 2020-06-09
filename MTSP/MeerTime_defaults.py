@@ -18,4 +18,7 @@ MTSP_settings['cal_valid_after'] = 8
 MTSP_settings['zaplist'] = '/home/mkeith/MTSP/zap1284.json'
 MTSP_settings['zapdir'] = '/home/mkeith/MTSP/obs_zaps'
 
+
+MTSP_settings['dspsr_options'] = ['-j','edit rcvr:hand=-1']
+
 MTSP_settings['datasetclass']=MTSP_dataset

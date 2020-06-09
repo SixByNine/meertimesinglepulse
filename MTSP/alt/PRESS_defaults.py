@@ -17,4 +17,6 @@ MTSP_settings['cal_valid_after'] = 8
 MTSP_settings['zaplist'] = '/fred/oz146/users/mkeith/MTSP/zap.json'
 MTSP_settings['zapdir'] = '/fred/oz146/users/mkeith/MTSP/obs_zaps'
 
+MTSP_settings['dspsr_options'] = [] # extra options to pass to dspsr.
+
 MTSP_settings['datasetclass']=PRESS_dataset

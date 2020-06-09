@@ -57,7 +57,8 @@ def run_MTSP():
                 outdir=args.outdir, \
                 logger=logger, \
                 threads=args.threads,\
-                pulse_bundle_size=args.pulse_bundle_size)
+                pulse_bundle_size=args.pulse_bundle_size,\
+                dspsr_extra_options=MTSP_settings['dspsr_options'])
 
     logger.info("MTSP version {} date {}".format(proc.version, proc.updated))
 
