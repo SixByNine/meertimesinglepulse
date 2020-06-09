@@ -29,6 +29,7 @@ class PRESS_dataset(MTSP_dataset):
                                 # CURRENTLY for PRESS make 1 obs per subband, rather than
                                 # trying to merge sub-bands
                                 observation = self.create_observation(psrname, utc)
+                                observation['uid'] += "_{}".format(bd.name)
                                 self.logger.debug("Looking for data in band ={}".format(bd.name))
                                 sf_files = []
                                 for sf in os.scandir(bd.path):
