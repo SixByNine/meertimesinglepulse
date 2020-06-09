@@ -24,12 +24,12 @@ from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, p
 class MTSP:
     def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16):
         self.dspsr = 'dspsr'
-        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1'] # , '-t',"{}".format(threads)]
+        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1', '-t',"{}".format(threads)]
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.18"
-        self.updated = "2020-04-29"
+        self.version = "1.19"
+        self.updated = "2020-05-27"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -835,7 +835,9 @@ class MTSP:
         dat = spCF.get_data()
         nsub, npol, nband, nbin = dat.shape
         self.logger.debug("Initial dat     shape = {}".format(dat.shape))
+        self.logger.debug("Debaseline")
         debaseline(dat, offmask)
+        self.logger.debug("Debaseline - done")
 
         # There should be no bands, but sum anyway just in case
         dat = np.mean(dat, axis=2)  # sub, pol, band, bin

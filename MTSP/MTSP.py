@@ -155,7 +155,7 @@ def run_MTSP():
             wait_cmd = ""
             for obs in obslist:
                 if args.wait and ijob > 50:
-                    wait_cmd="--begin=now+{}".format(100*int(ijob/50))
+                    wait_cmd="--begin=now+{}".format(1800*int(ijob/50))
                 our_opts=list(opts)
                 jobid = "mtsp_{}".format(obs['uid'])
                 n_sf = len(obs['bands'][0]['sf_files'])
@@ -259,6 +259,9 @@ class in_data:
 
         good=[]
         for o in self.observations:
+            if 'header' not in o:
+                self.logger.warn("Warning {} - no header - ignorning".format(o['uid']))
+                continue
             cfreq = np.mean(np.array(o['header']['FREQ']).astype(float))
             if 'ANTENNAE' in o['header']:
                 array = o['header']['ANTENNAE'].split(",")

@@ -173,6 +173,13 @@ def mask_to_windows(on,off):
         if not state_done:
             off_regions.append([current_start,t_nbin-1])
 
+    # expand by half a bin to make sure we don't have isues with rounding
+    for iregion,r in enumerate(on_regions):
+        on_regions[iregion] = [r[0]-0.5,r[1]+0.5]
+
+    for iregion,r in enumerate(off_regions):
+        off_regions[iregion] = [r[0]-0.5,r[1]+0.5]
+
 
     on_regions = np.array(on_regions,dtype=np.float64) / float(t_nbin)
     off_regions = np.array(off_regions,dtype=np.float64) / float(t_nbin)
