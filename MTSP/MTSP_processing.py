@@ -22,14 +22,15 @@ from MTSP_multiprocess import process_one_pulse, initialise_process_one_pulse, p
 
 
 class MTSP:
-    def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16):
+    def __init__(self, workdir, outdir, logger, threads=1, pulse_bundle_size=100, pulses_per_block=10000, nchan_scrunch=16, dspsr_extra_options=[]):
         self.dspsr = 'dspsr'
-        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-j', 'edit rcvr:hand=-1', '-t',"{}".format(threads)]
+        self.dspsr_options = ['-a', 'psrfits', '-scloffs', '-t',"{}".format(threads)]
+        self.dspsr_options.extend(dspsr_extra_options)
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.19"
-        self.updated = "2020-05-27"
+        self.version = "1.20"
+        self.updated = "2020-06-09"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -428,8 +429,10 @@ class MTSP:
 
             pl_nfo['processing_log']['single'].append("Processing with {} threads".format(self.nthread))
 
-            self.logger.info("load predictor from fold data...")
+
             avTCz_name = os.path.join(pl_nfo['output_root'], 'fold', pl_nfo['output_data']['fold']['avTCz'])
+
+            self.logger.info("load predictor from fold data...")
             avTCz = psrchive.Archive_load(avTCz_name)
             pred = make_new_predictor(avTCz, work_dir, self.logger)
 
