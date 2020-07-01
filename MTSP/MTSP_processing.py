@@ -13,7 +13,8 @@ import multiprocessing
 
 from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
-    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, offset_ephemeris_phase
+    install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, offset_ephemeris_phase,\
+    get_total_length
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
     plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped, plot_lrfs2, plot_p3evolution
@@ -88,6 +89,9 @@ class MTSP:
             else:
                 jones="None"
 
+
+            zap_info = input_data['zap_info']
+
             ephemeris = os.path.join(work_dir, "{}.par".format(psr['name']))
             template = os.path.join(work_dir, "{}.std".format(psr['name']))
 
@@ -126,12 +130,23 @@ class MTSP:
             avT_data = []
             band_names = []
             for band in input_data['bands']:
+                total_length = get_total_length(band['sf_files'])
+                self.logger.info("Total observing length {}s".format(total_length))
                 cmd = [self.dspsr]
                 cmd.extend(self.dspsr_options)
                 cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
                 cmd.extend(["-E", ephemeris])
                 cmd.extend(['-O', utc])
                 cmd.extend(['-e', "avT_{}".format(band['name'])])
+
+                if 'trim_start' in zap_info:
+                    cmd.extend(['-S',"{}".format(float(zap_info['trim_start']))])
+                    total_length -= float(zap_info['trim_start'])
+
+                if 'trim_end' in zap_info:
+                    cmd.extend(['-T',"{}".format(total_length - float(zap_info['trim_end']))])
+                    total_length -= float(zap_info['trim_end'])
+
                 cmd.extend(band['sf_files'])
                 self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
                 pl_nfo['processing_log']['fold'].append(print_args(cmd))
@@ -194,7 +209,6 @@ class MTSP:
             clean_input.pscrunch()
 
             # We might have specified channels to remove ahead of time.
-            zap_info = input_data['zap_info']
             channel_mask = zap_info['chan_list']
             apply_channel_mask(clean_input, channel_mask)
 

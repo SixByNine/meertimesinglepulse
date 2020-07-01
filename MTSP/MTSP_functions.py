@@ -10,6 +10,8 @@ from sklearn.preprocessing import StandardScaler
 
 from decimal import Decimal
 
+import astropy.io.fits as fits
+
 
 
 def print_args(args):
@@ -417,4 +419,10 @@ def spline_smooth(dat, mask):
 
 
 
+def get_total_length(sf_files):
+    length=0
+    for sf in sf_files:
+        with fits.open(sf) as hdul:
+            length += hdul['SUBINT'].header['NSTOT']*hdul['SUBINT'].header['TBIN']
 
+    return length
