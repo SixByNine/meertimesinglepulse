@@ -37,6 +37,7 @@ def run_MTSP():
     parser.add_argument("--skip-fold", action='store_true', help="Skip stage 1 of pipeline")
     parser.add_argument("--skip-single", action='store_true', help="Skip stage 2 of pipeline")
     parser.add_argument("--skip-plot", action='store_true', help="Skip stage 3 of pipeline")
+    parser.add_argument("--min-sf", type=int,default=MTSP_settings['min_sf'], help="Min .sf files to be a valid obs")
     parser.add_argument("--no-calibrate", action='store_true', help="Process even if no calibration can be done")
     parser.add_argument("--cal-valid-after", type=float, default=MTSP_settings['cal_valid_after'], help="Hours a calibrator remains valid after the epoch")
     parser.add_argument("-w", "--wait", action='store_true', help="Add some time delays if launching many jobs")
@@ -67,7 +68,7 @@ def run_MTSP():
         read_psr_override(args.rm_override, psrinfo, key='rm')
         dat = in_data(logger)
         if args.psrlist is None:
-            dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc)
+            dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc, min_n_sf=args.min_sf)
         else:
             logger.info("Scanning for list of pulsars {}".format(args.psrlist))
             psrlist=[]
@@ -77,7 +78,7 @@ def run_MTSP():
                     psrlist.append(e[0])
             logger.info("Found {} pulsars in list".format(len(psrlist)))
             for psr in psrlist:
-                dat.scan_directory(args.input_root, psrmask=psr, utcmask=args.utc)
+                dat.scan_directory(args.input_root, psrmask=psr, utcmask=args.utc, min_n_sf=args.min_sf)
         dat.fill_psr_dict(template_dir=args.stddir, \
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
@@ -263,6 +264,9 @@ class in_data:
                 self.logger.warn("Warning {} - no header - ignorning".format(o['uid']))
                 continue
             cfreq = np.mean(np.array(o['header']['FREQ']).astype(float))
+            if 'SEARCH_OUTNCHAN' not in o['header']:
+                self.logger.warn("Warning {} - no SEARCH_OUTNCHAN - ignorning".format(o['uid']))
+                continue
             if 'ANTENNAE' in o['header']:
                 array = o['header']['ANTENNAE'].split(",")
             else:
@@ -302,6 +306,8 @@ class in_data:
             return [int(c) for c in ret[mask]]
 
         for o in self.observations:
+            if 'SEARCH_OUTNCHAN' not in o['header']:
+                print("Missing SEARCH_OUTNCHAN for {}".format(o['uid']))
             nchan = int(o['header']['SEARCH_OUTNCHAN'])
 
 
@@ -386,7 +392,7 @@ class in_data:
         self.logger.info("{} observations still to process".format(len(self.observations)))
 
 
-    def scan_directory(self, directory, psrmask="J", utcmask="2"):
+    def scan_directory(self, directory, psrmask="J", utcmask="2", min_n_sf=1):
         # scan pulsar directores
         for pd in os.scandir(directory):
             if pd.is_dir() and pd.name.startswith(psrmask):
@@ -408,7 +414,7 @@ class in_data:
                                         sf_files.append(sf.path)
                                     if sf.name == "obs.header":
                                         observation['header'] = parse_obsheader(sf.path)
-                                if len(sf_files) > 0:
+                                if len(sf_files) >= min_n_sf:
                                     observation['bands'].append({'name': "{:.0f}".format(float(bd.name)), \
                                                                  'sf_files': sorted(sf_files)})
                         if len(observation['bands']) > 0:
