@@ -30,8 +30,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.20"
-        self.updated = "2020-06-09"
+        self.version = "1.21"
+        self.updated = "2020-07-09"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -131,7 +131,7 @@ class MTSP:
             band_names = []
             for band in input_data['bands']:
                 total_length = get_total_length(band['sf_files'])
-                self.logger.info("Total observing length {}s".format(total_length))
+                self.logger.info("Total observing length {:.2f}s".format(total_length))
                 cmd = [self.dspsr]
                 cmd.extend(self.dspsr_options)
                 cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
@@ -140,11 +140,11 @@ class MTSP:
                 cmd.extend(['-e', "avT_{}".format(band['name'])])
 
                 if 'trim_start' in zap_info:
-                    cmd.extend(['-S',"{}".format(float(zap_info['trim_start']))])
+                    cmd.extend(['-S',"{:.2f}".format(float(zap_info['trim_start']))])
                     total_length -= float(zap_info['trim_start'])
 
                 if 'trim_end' in zap_info:
-                    cmd.extend(['-T',"{}".format(total_length - float(zap_info['trim_end']))])
+                    cmd.extend(['-T',"{:.2f}".format(total_length - float(zap_info['trim_end']))])
                     total_length -= float(zap_info['trim_end'])
 
                 cmd.extend(band['sf_files'])
@@ -430,7 +430,7 @@ class MTSP:
 
             channel_mask = pl_nfo['zap_chans']
 
-            pulses_per_sf_file = 10.0 / psr['info']['period']
+            pulses_per_sf_file = pl_nfo['input_data']['sf_file_len'] / psr['info']['period']
             sf_files_per_block = max(2, int(np.ceil(self.pulses_per_block / pulses_per_sf_file)))
 
             self.logger.info("process max {} .sf files at a time".format(sf_files_per_block))

@@ -191,6 +191,17 @@ class MTSP_dataset:
                                     observation['bands'].append({'name': "{:.0f}".format(float(bd.name)), \
                                                                  'sf_files': sorted(sf_files)})
                         if len(observation['bands']) > 0:
+                            observation['sf_file_len'] = 10.0
+                            if len(observation['bands'][0]['sf_files']) > 1:
+                                try:
+                                    t0=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][0]), "%Y-%m-%d-%H:%M:%S.sf")
+                                    t1=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][1]), "%Y-%m-%d-%H:%M:%S.sf")
+                                    observation['sf_file_len'] = (t1-t0).seconds
+                                except ValueError as err:
+                                    self.logger.warn("Incorrect filename {} or {}".format(observation['bands'][0]['sf_files'][0],observation['bands'][0]['sf_files'][1]))
+                                    observation['sf_file_len'] = 10.0
+
+
                             self.observations.append(observation)
 
 

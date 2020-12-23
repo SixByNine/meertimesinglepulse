@@ -163,17 +163,19 @@ def run_MTSP():
                 n_sf = len(obs['bands'][0]['sf_files'])
                 job_file_name = os.path.join(batdir, "{}.bash".format(jobid))
 
-                pulses_per_sf_file = 10.0 / obs['psr']['info']['period']
+                sf_file_length = obs['sf_file_len']
+
+                pulses_per_sf_file = sf_file_length / obs['psr']['info']['period']
 
                 #for nthread in [1, 2, 4, 6, 8, 12, 16]:
                 for nthread in [1, 2, 4, 6]:
                     thread_factor = np.power(nthread, -0.9)
-                    walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf / 50.0, 3600.0)
+                    walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 3600.0)
                     hours_walltime = int(walltime / 3600.0)
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
                     if nthread >= args.threads and hours_walltime < 12:
                         break
-
+                logger.debug("n_sf = {}, sf_length = {}, pulses_per_sf = {:.3f}, Total pulses = {:.0f}".format(n_sf, sf_file_length, pulses_per_sf_file, n_sf * pulses_per_sf_file))
                 # approx 10 MB per pulse
                 disk_size = np.ceil(
                     10e-3 * max(min(n_sf * pulses_per_sf_file, proc.pulses_per_block), 2 * pulses_per_sf_file))
