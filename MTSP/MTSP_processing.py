@@ -30,8 +30,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.21"
-        self.updated = "2020-07-09"
+        self.version = "1.22"
+        self.updated = "2020-12-23"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
