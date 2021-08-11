@@ -676,7 +676,7 @@ class MTSP:
                 self.logger.info("Plot window: {} -> {}".format(w[0],w[1]))
                 totalw += w[1] - w[0]
 
-            prefer_bins = np.ceil(32 / totalw)
+            prefer_bins = np.ceil(128 / totalw)
 
             bin_scrunch = int(np.floor(nbin / prefer_bins))
             if bin_scrunch > 1:
