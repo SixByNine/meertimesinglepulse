@@ -181,6 +181,8 @@ def run_MTSP():
                     # we are just remaking plots...
                     nthread = 1
                     walltime *= 0.3 ## hope this is reasonable!
+                    hours_walltime = int(walltime / 3600.0)
+                    mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
                 logger.debug("n_sf = {}, sf_length = {}, pulses_per_sf = {:.3f}, Total pulses = {:.0f}".format(n_sf, sf_file_length, pulses_per_sf_file, n_sf * pulses_per_sf_file))
                 # approx 10 MB per pulse
                 disk_size = np.ceil(
