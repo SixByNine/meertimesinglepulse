@@ -6,6 +6,8 @@ from MTSP_functions import windows_to_mask, debaseline
 import numpy as np
 import json
 
+import scipy.stats as stats
+import scipy.interpolate as interp
 
 class MTSP_dataset:
     def __init__(self):
@@ -70,13 +72,12 @@ class MTSP_dataset:
             offmask = off.copy()
             onmask = on.copy()
 
-            for i, v in enumerate(offmask):
-                if v and np.sum(offmask) > np.sum(onmask):
-                    offmask[i] = False
 
             self.onvals = np.mean(dat[:,onmask],axis=1)
+            self.offvals=None
 
-            if np.sum(onmask) > np.sum(offmask):
+
+            if np.sum(onmask) > 0.8*np.sum(offmask):
                 ### OK - we have an issue
                 self.flags.append("SUPERWIDE")
                 print("THIS IS A SUPER WIDE PULSAR. ALL BETS ARE OFF.")
@@ -93,10 +94,50 @@ class MTSP_dataset:
                                self.offvals = np.random.normal(0,scale=scaled_rms,size=len(self.onvals))
                 except Exception as e:
                     print("ERROR with swrms")
+                if self.offvals is None:
                     self.flags.append("SUPERWIDE_ERROR")
-                    self.offvals = np.mean(dat[:, offmask], axis=1) # this is junk, but what can we do...
-            else:
-                ## all is well :)
+
+            if self.offvals is None:
+                THIRD_STAGE_BASELINE_SMOOTH=False
+                with open("extra_clean") as f:
+                    for line in f:
+                        e = line.split()
+                        if e[0] == self.psr + "/" + self.obsn:
+                            THIRD_STAGE_BASELINE_SMOOTH=True
+                            self.flags.append("3BL_CLN")
+                            print("Extra clean")
+                ### Run a third stage RFI cleaning... (might need to update hte pipeline?)
+                if THIRD_STAGE_BASELINE_SMOOTH:
+
+                    window_width = np.sum(onmask)*2
+                    window_step = window_width * 2
+                    npls, nbin = dat.shape
+                    nwindow = npls * nbin // window_step
+
+                    med_y = np.zeros(nwindow)
+                    med_x = np.zeros(nwindow)
+
+                    flat_data = dat[:, :].flatten()
+                    flat_offmask = np.tile(offmask, npls)
+                    x = np.arange(len(flat_data))
+
+                    off_x = x[flat_offmask]
+                    off_y = flat_data[flat_offmask]
+                    for iwindow in range(nwindow):
+                        window_start = iwindow * window_step
+                        window_end = window_start + window_width
+
+                        mm = np.logical_and(off_x > window_start, off_x < window_end)
+                        med_x[iwindow] = np.median(off_x[mm])
+                        med_y[iwindow] = np.median(off_y[mm])
+                    smooth_model = interp.interp1d(med_x, med_y, fill_value='extrapolate', kind='cubic')
+
+                    flat_data -= smooth_model(x)
+                    dat = flat_data.reshape(dat.shape)
+
+                for i in np.roll(np.arange(len(offmask)),len(offmask)//2):
+                    if offmask[i] and np.sum(offmask) > np.sum(onmask):
+                        offmask[i] = False
                 self.offvals = np.mean(dat[:,offmask],axis=1)
 
 
@@ -113,12 +154,40 @@ class MTSP_dataset:
                         chop_first = int(e[1])  ## number of pulses to chop at start
         except:
             pass
+        chop_last = 0
+        try:
+            with open("chop_last_pulses") as chopf:
+                for line in chopf:
+                    e = line.split()
+                    if e[0] == self.psr + "/" + self.obsn:
+                        chop_last = int(e[1])  ## number of pulses to chop at end (for e.g. 0737)
+        except:
+            pass
+
+
 
         self.bad=np.zeros(self.orig_npulse,dtype=bool)
         if chop_first > 0:
             print("CHOP FIRST {}".format(chop_first))
             self.flags.append("CHOP_FIRST {}".format(chop_first))
             self.bad[:chop_first]=True
+        if chop_last > 0:
+            print("CHOP LAST {}".format(chop_last))
+            self.flags.append("CHOP_LAST {}".format(chop_last))
+            self.bad[chop_last:] = True
+
+        try:
+            with open("zap_list") as chopf:
+                for line in chopf:
+                    e = line.split()
+                    if e[0] == self.psr + "/" + self.obsn:
+                        self.flags.append("MAN_ZAP {}".format(len(e)-1))
+                        print("Manual Zap: {}".format(len(e)-1))
+                        for c in e[1:]:
+                            self.bad[int(c)] = True
+        except:
+            pass
+
         if np.sum(onmask) == np.sum(offmask):
             ## this cleaning doesn't work for SUPERWIDE pulsars
             self.clean(np.std(dat[:,off],axis=1))
@@ -127,6 +196,16 @@ class MTSP_dataset:
         self.avgpulse = np.mean(dat[np.logical_not(self.bad), :], axis=0)
         self.onmask = onmask
         self.offmask = offmask
+
+        shapiro,shapiro_p = stats.shapiro(self.offvals) ## test off pulse for Gaussianity
+        if shapiro_p < 0.05:
+            self.flags.append("NORMOFF_ERR_SHAPIRO")
+
+        anderson_stat,critval,sig_level = stats.anderson(self.offvals,dist='norm')
+        if anderson_stat > critval[np.argmin(abs(sig_level-5.0))]:
+            self.flags.append("NORMOFF_ERR_ANDERSON")
+        print(self.flags)
+
 
     def clean(self,stat):
         u=np.percentile(stat,75)

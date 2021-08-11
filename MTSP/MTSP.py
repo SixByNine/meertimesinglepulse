@@ -168,6 +168,8 @@ def run_MTSP():
                 pulses_per_sf_file = sf_file_length / obs['psr']['info']['period']
 
                 #for nthread in [1, 2, 4, 6, 8, 12, 16]:
+
+
                 for nthread in [1, 2, 4, 6]:
                     thread_factor = np.power(nthread, -0.9)
                     walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 3600.0)
@@ -175,6 +177,10 @@ def run_MTSP():
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
                     if nthread >= args.threads and hours_walltime < 12:
                         break
+                if args.skip_fold and args.skip_single:
+                    # we are just remaking plots...
+                    nthread = 1
+                    walltime *= 0.3 ## hope this is reasonable!
                 logger.debug("n_sf = {}, sf_length = {}, pulses_per_sf = {:.3f}, Total pulses = {:.0f}".format(n_sf, sf_file_length, pulses_per_sf_file, n_sf * pulses_per_sf_file))
                 # approx 10 MB per pulse
                 disk_size = np.ceil(

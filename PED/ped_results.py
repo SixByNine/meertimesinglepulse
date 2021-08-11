@@ -6,6 +6,13 @@ import dynesty.plotting as dplt
 import new_ped_models
 
 
+def load_PedResult(loaddir,args,data,model):
+    d = np.load(os.path.join(loaddir, "results.npz"))
+    samples=d['samples']
+    weights=d['weights']
+    logz,logz_err = d['logz']
+    return PedResult(args,model,data,samples,weights,logz,logz_err)
+
 class PedResult:
     def __init__(self, args, model, data, samples, weights, logz, logz_err):
         self.args = args
@@ -22,8 +29,10 @@ class PedResult:
     def get_samples_by_name(self, pname):
         return self.samples[:, self.param_names == pname]
 
+
     def save(self):
         os.makedirs(self.args.outdir, exist_ok=True)
+        self.snr_tests()
         self.goodness_p_val()
         with open(os.path.join(self.args.outdir, "result.txt"), 'w') as f:
             f.write("#")
@@ -37,6 +46,11 @@ class PedResult:
 
             if self.logz is not None:
                 f.write("{:>12s} {:>12s}".format("logZ", "logZ_e"))
+            f.write(" {:>6s}".format("nzap"))
+            f.write(" {:>6s}".format("ngood"))
+            f.write(" {:>6s}".format("ngtoff"))
+            f.write(" {:>6s}".format("int3s"))
+            f.write(" {:>6s}".format("act3s"))
             f.write("\n")
 
             mu, cov = dynesty.utils.mean_and_cov(self.samples, self.weights)
@@ -53,7 +67,11 @@ class PedResult:
                 f.write("{:6.3g} {:6.3g} ".format(n95, n5))
             if self.logz is not None:
                 f.write("{:12g} {:12g}".format(self.logz, self.logz_err))
-
+            f.write(" {:6d}".format(self.data.zapped))
+            f.write(" {:6d}".format(len(self.data.onvals)))
+            f.write(" {:6d}".format(np.sum(self.data.onvals > np.percentile(self.data.offvals, 99))))
+            f.write(" {:6.4f}".format(self.intrinsic_frac_gt_3sig))
+            f.write(" {:6.4f}".format(self.actual_frac_gt_3sig))
             f.write("\n")
 
         self.data.save(self.args.outdir)
@@ -96,6 +114,7 @@ class PedResult:
         fig = plt.figure(figsize=(12, 8))
         plt.subplot(211)
         plt.plot(self.data.onvals)
+        plt.plot(self.data.offvals)
         plt.ylabel("OnData")
         plt.subplot(212)
         plt.plot(self.data.offvals)
@@ -150,7 +169,7 @@ class PedResult:
         print(self.on_edges)
 
         n, _, _ = ax1.hist(self.data.onvals, color='gray', alpha=0.7, histtype='bar', edgecolor='k', density=True,
-                           bins=self.on_edges, label='Data on-pulse')
+                           bins=self.on_edges, label='Data on-pulse',zorder=2)
 
         plt.title(self.data.psr)
         plt.ylim(0, np.amax(n) * 2)
@@ -160,7 +179,7 @@ class PedResult:
         plt.ylabel("Density")
         ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
                  bins=self.off_edges,
-                 label="Data off-pulse")
+                 label="Data off-pulse",zorder=1)
 
         if self.args.nulls:
             plt.text(0.02, 0.98, nulltxt, transform=ax1.transAxes, verticalalignment='top')
@@ -183,30 +202,46 @@ class PedResult:
                 next_model = next_model.modelB
             else:
                 nfrac = 0
+            if isinstance(next_model,new_ped_models.PedModel_ConvolveOffPulse):
+                next_model = next_model.underModel
 
             if isinstance(next_model, new_ped_models.PedModel_Mix2):
                 ## we have two onpulse models
                 afrac = sample[next_model.param_mask][0]
 
-                pdf2 = (1.0 - nfrac) * afrac * underpdf(next_model.modelB, sample, x)
-                pdf2 += (1.0 - nfrac) * (1 - afrac) * underpdf(next_model.modelA, sample, x)
+                if isinstance(next_model.modelA, new_ped_models.PedModel_Mix2):
+                    cfrac = sample[next_model.modelA.param_mask][0]
+                    ## three models
+                    pdf2 = (1.0 - nfrac) * afrac * cfrac * underpdf(next_model.modelA.modelA, sample, x)
+                    ax1.plot(x, pdf2, color='darkgreen', alpha=a, label=labels[1], zorder=2 + z)
+
+                    pdf2 = (1.0 - nfrac) * afrac * (1.0-cfrac) * underpdf(next_model.modelA.modelB, sample, x)
+                    ax1.plot(x, pdf2, color='g', alpha=a, label=labels[1], zorder=2 + z)
+
+                    pdf2 = (1.0 - nfrac) * (1 - afrac) * underpdf(next_model.modelB, sample, x)
+                    ax1.plot(x, pdf2, color='lightgreen', alpha=a, label=None, zorder=2 + z)
+                else:
+                    pdf2 = (1.0 - nfrac) * afrac * underpdf(next_model.modelA, sample, x)
+                    ax1.plot(x, pdf2, color='g', alpha=a, label=labels[1], zorder=2 + z)
+                    pdf2 = (1.0 - nfrac) * (1 - afrac) * underpdf(next_model.modelB, sample, x)
+                    ax1.plot(x, pdf2, color='lightgreen', alpha=a, label=None, zorder=2 + z)
             else:
                 pdf2 = (1.0 - nfrac) * underpdf(next_model, sample, x)
+                ax1.plot(x, pdf2, color='g', alpha=a, label=labels[1], zorder=2 + z)
             pdf3 = m.off_model.pdf(sample, x) * nfrac
 
             ax1.plot(x, onpdf, color='r', alpha=a, label=labels[0], zorder=3 + z)
-            ax1.plot(x, pdf2, color='g', alpha=a, label=labels[1], zorder=2 + z)
             if self.args.nulls:
                 ax1.plot(x, pdf3, color='orange', alpha=a, label=labels[2], zorder=2 + z)
 
         # dualon = len(m.on_models) > 1
         labels = ['Model on-pulse', 'Intrinsic dist', 'Nulls', 'Model off-pulse']
         for sample in samples[np.random.choice(len(samples), 32)]:
-            plotsample(sample, 0.2, 0, labels)
+            plotsample(sample, 0.2, 1, labels)
             labels = [None] * len(labels)
 
         sample = samples[-1]
-        plotsample(sample, 0.2, 2, labels)
+        plotsample(sample, 0.2, 3, labels)
 
         leg = plt.legend(loc='upper right')
         for l in leg.get_lines():
@@ -220,6 +255,35 @@ class PedResult:
             fig.savefig(os.path.join(self.args.outdir, "{}.png").format(name))
         if self.args.pdf:
             fig.savefig(os.path.join(self.args.outdir, "{}.pdf").format(name))
+
+    def snr_tests(self):
+        def underpdf(model, sample, x):
+            if isinstance(model, new_ped_models.PedModel_ConvolveOffPulse):
+                return model.underModel.pdf(sample, x)
+            else:
+                return model.pdf(sample, x)
+        m=self.model
+        x = np.linspace(min(self.on_edges[0], self.off_edges[0])*3, max(self.on_edges[-1], self.on_edges[-1])*3, 16364)
+        dx=x[1]-x[0]
+        samples = dynesty.utils.resample_equal(self.samples, self.weights)
+        v=[]
+        on = m.on_model
+        if self.args.nulls:
+            on = on.modelB ## get the non-nulling distribution...
+        for sample in samples[np.random.choice(len(samples), 32)]:
+            off_cdf = np.cumsum(m.off_model.pdf(sample,x))*dx
+            i3sig = np.argmin(np.abs(off_cdf-0.99865))
+
+            on_intrinsic_cdf =np.cumsum(underpdf(on,sample,x))*dx
+            print(i3sig,off_cdf[-1],on_intrinsic_cdf[-1],on_intrinsic_cdf[i3sig])
+            v.append(1.0-on_intrinsic_cdf[i3sig])
+        self.intrinsic_frac_gt_3sig = np.mean(v)
+        self.actual_frac_gt_3sig = np.sum(self.data.onvals>x[i3sig])
+
+
+
+
+
 
     def goodness_p_val(self, npostdraw=128, nsampdraw=16):
         last_sample = self.samples[-1]
