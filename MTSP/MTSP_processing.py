@@ -845,6 +845,11 @@ class MTSP:
         spCF = psrchive.Archive_load(os.path.join(single_data_dir, spCF_name))
         # First, rotate phase to put the wraps at the edge
 
+        do_debaseline=True
+        if 'zap_info' in pl_nfo['input_data']:
+            if 'debaseline' in pl_nfo['input_data']['zap_info']:
+                do_debaseline =  pl_nfo['input_data']['zap_info']['debaseline']
+
         spCF.fscrunch()
         if bin_scrunch > 1:
             spCF.bscrunch(int(bin_scrunch))
@@ -852,9 +857,13 @@ class MTSP:
         dat = spCF.get_data()
         nsub, npol, nband, nbin = dat.shape
         self.logger.debug("Initial dat     shape = {}".format(dat.shape))
-        self.logger.debug("Debaseline")
-        debaseline(dat, offmask)
-        self.logger.debug("Debaseline - done")
+
+        if do_debaseline:
+            self.logger.debug("Debaseline")
+            debaseline(dat, offmask)
+            self.logger.debug("Debaseline - done")
+        else:
+            self.logger.debug("No debaseline as disabled")
 
         # There should be no bands, but sum anyway just in case
         dat = np.mean(dat, axis=2)  # sub, pol, band, bin
