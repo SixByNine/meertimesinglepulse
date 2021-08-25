@@ -14,7 +14,7 @@ import multiprocessing
 from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
     install_ephemeris, print_args, debaseline, get_snr, override_dm, align_template, offset_ephemeris_phase,\
-    get_total_length
+    get_total_length, demean
 
 from MTSP_plotting import make_plot_windows, plot_single_pol, plot_position_angle, plot_lin_frac, plot_cir_frac, \
     plot_pulse_intensity_hist, plot_pulse_pa_hist, plot_autocorr, plot_folded_archive, squash_images,plot_lrf_spec, plot_2dfs, plot_ped, plot_lrfs2, plot_p3evolution
@@ -863,7 +863,8 @@ class MTSP:
             debaseline(dat, offmask)
             self.logger.debug("Debaseline - done")
         else:
-            self.logger.debug("No debaseline as disabled")
+            self.logger.debug("No debaseline as disabled -- try to directly estimate mean of noise to subtract")
+            demean(dat)
 
         # There should be no bands, but sum anyway just in case
         dat = np.mean(dat, axis=2)  # sub, pol, band, bin

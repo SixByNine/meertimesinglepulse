@@ -3,6 +3,8 @@ import subprocess
 
 import numpy as np
 import scipy.interpolate as interp
+import scipy.stats as stats
+import scipy.optimize as opt
 import psrchive
 
 import sklearn.gaussian_process as gp
@@ -350,8 +352,48 @@ def debaseline(dat, mask):
             dat[:,iband,ipol,:] = gp_smooth(dat[:,iband,ipol,:],mask)
             #dat[:,iband,ipol,:] = spline_smooth(dat[:,iband,ipol,:],mask)
 
+def demean(dat):
+    def cdf(x, mu, sigma, F):
+        return stats.norm.cdf(x, loc=mu, scale=sigma) * F
 
+    def otsu(indata):
+        offset = np.amin(indata)
+        gray = indata - offset
+        scale = 256 / np.amax(gray)
+        gray *= scale
+        pixel_number = len(gray)
+        mean_weight = 1.0 / pixel_number
+        his, bins = np.histogram(gray, np.array(range(0, 257)))
+        final_thresh = -1
+        final_value = -1
+        intensity_arr = np.arange(256)
+        for t in bins[1:-1]:
+            pcb = np.sum(his[:t])
+            pcf = np.sum(his[t:])
+            Wb = pcb * mean_weight
+            Wf = pcf * mean_weight
+            mub = np.sum(intensity_arr[:t] * his[:t]) / float(pcb)
+            muf = np.sum(intensity_arr[t:] * his[t:]) / float(pcf)
 
+            value = Wb * Wf * (mub - muf) ** 2
+            if value > final_value:
+                final_thresh = t
+                final_value = value
+        return final_thresh / scale + offset
+
+    nsub, nband, npol, nbin = dat.shape
+    for iband in range(nband):
+        for ipol in range(npol):
+            vals = dat[:,iband,ipol,:].flatten().copy()
+            ndat=len(vals)
+            vals.sort() ## sorted copy of the data
+            cd = np.arange(ndat) / ndat
+            thresh = otsu(vals)
+            Fin = np.sum(vals < thresh)
+            popt, pcov = opt.curve_fit(cdf, vals[vals < thresh], cd[vals < thresh],
+                                       p0=[np.mean(dat), np.std(dat), Fin])
+            mu, sig, F = popt
+            dat[:,iband,ipol,:] -= mu ## remove the mean from this band/pol
 
 def gp_smooth(dat,mask):
     nsub,nbin=dat.shape
