@@ -387,13 +387,14 @@ def demean(dat):
             vals = dat[:,iband,ipol,:].flatten().copy()
             ndat=len(vals)
             vals.sort() ## sorted copy of the data
+            np.save("/home/mkeith/test.npy",vals)
             cd = np.arange(ndat) / ndat
             thresh = otsu(vals)
-            Fin = np.sum(vals < thresh)
+            Fin = np.sum(vals < thresh) / ndat
             popt, pcov = opt.curve_fit(cdf, vals[vals < thresh], cd[vals < thresh],
-                                       p0=[np.mean(dat), np.std(dat), Fin])
+                                       p0=[np.mean(vals), np.std(vals), Fin])
             mu, sig, F = popt
-            dat[:,iband,ipol,:] -= mu ## remove the mean from this band/pol
+            dat[:,iband,ipol,:] -= mu## remove the mean from this band/pol
 
 def gp_smooth(dat,mask):
     nsub,nbin=dat.shape
