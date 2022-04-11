@@ -30,8 +30,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.24"
-        self.updated = "2021-08-25"
+        self.version = "1.25"
+        self.updated = "2022-04-11"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -146,6 +146,9 @@ class MTSP:
                 if 'trim_end' in zap_info:
                     cmd.extend(['-T',"{:.2f}".format(total_length - float(zap_info['trim_end']))])
                     total_length -= float(zap_info['trim_end'])
+
+                if 'extra_fold_dspsr_options' in zap_info:
+                    cmd.extend(zap_info['extra_fold_dspsr_options'])
 
                 cmd.extend(band['sf_files'])
                 self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
