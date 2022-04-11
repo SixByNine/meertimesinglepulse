@@ -383,17 +383,18 @@ def demean(dat):
 
     nsub, nband, npol, nbin = dat.shape
     for iband in range(nband):
+        ipol=0 ## assume the mean in I noise is the same as mean in other pol??
+        vals = dat[:,iband,ipol,:].flatten().copy()
+        ndat=len(vals)
+        vals.sort() ## sorted copy of the data
+        cd = np.arange(ndat) / ndat
+        thresh = otsu(vals)
+        Fin = np.sum(vals < thresh) / ndat
+        popt, pcov = opt.curve_fit(cdf, vals[vals < thresh], cd[vals < thresh],
+                                   p0=[np.mean(vals), np.std(vals), Fin])
+        mu, sig, F = popt
+
         for ipol in range(npol):
-            vals = dat[:,iband,ipol,:].flatten().copy()
-            ndat=len(vals)
-            vals.sort() ## sorted copy of the data
-            np.save("/home/mkeith/test.npy",vals)
-            cd = np.arange(ndat) / ndat
-            thresh = otsu(vals)
-            Fin = np.sum(vals < thresh) / ndat
-            popt, pcov = opt.curve_fit(cdf, vals[vals < thresh], cd[vals < thresh],
-                                       p0=[np.mean(vals), np.std(vals), Fin])
-            mu, sig, F = popt
             dat[:,iband,ipol,:] -= mu## remove the mean from this band/pol
 
 def gp_smooth(dat,mask):

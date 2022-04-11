@@ -177,32 +177,36 @@ class MTSP_dataset:
                         utc = ud.name
                         self.logger.debug("Looking for data at UTC ={}".format(utc))
                         observation = self.create_observation(psrname, utc)
-                        # scan for band data
-                        for bd in os.scandir(ud.path):
-                            if bd.is_dir() and self.isfloat(bd.name):
-                                self.logger.debug("Looking for data in band ={}".format(bd.name))
-                                sf_files = []
-                                for sf in os.scandir(bd.path):
-                                    if sf.name.endswith(".sf"):
-                                        sf_files.append(sf.path)
-                                    if sf.name == "obs.header":
-                                        observation['header'] = self.parse_obsheader(sf.path)
-                                if len(sf_files) >= min_n_sf:
-                                    observation['bands'].append({'name': "{:.0f}".format(float(bd.name)), \
-                                                                 'sf_files': sorted(sf_files)})
-                        if len(observation['bands']) > 0:
-                            observation['sf_file_len'] = 10.0
-                            if len(observation['bands'][0]['sf_files']) > 1:
-                                try:
-                                    t0=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][0]), "%Y-%m-%d-%H:%M:%S.sf")
-                                    t1=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][1]), "%Y-%m-%d-%H:%M:%S.sf")
-                                    observation['sf_file_len'] = (t1-t0).seconds
-                                except ValueError as err:
-                                    self.logger.warn("Incorrect filename {} or {}".format(observation['bands'][0]['sf_files'][0],observation['bands'][0]['sf_files'][1]))
-                                    observation['sf_file_len'] = 10.0
+                        # there is a per node directory.
+                        for noded in os.scandir(ud.path):
+                            # scan for band data
+                            if not noded.is_dir():
+                                continue
+                            for bd in os.scandir(noded.path):
+                                if bd.is_dir() and self.isfloat(bd.name):
+                                    self.logger.debug("Looking for data in band ={}".format(bd.name))
+                                    sf_files = []
+                                    for sf in os.scandir(bd.path):
+                                        if sf.name.endswith(".sf"):
+                                            sf_files.append(sf.path)
+                                        if sf.name == "obs.header":
+                                            observation['header'] = self.parse_obsheader(sf.path)
+                                    if len(sf_files) >= min_n_sf:
+                                        observation['bands'].append({'name': "{:.0f}".format(float(bd.name)), \
+                                                                     'sf_files': sorted(sf_files)})
+                            if len(observation['bands']) > 0:
+                                observation['sf_file_len'] = 10.0
+                                if len(observation['bands'][0]['sf_files']) > 1:
+                                    try:
+                                        t0=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][0]), "%Y-%m-%d-%H:%M:%S.sf")
+                                        t1=datetime.datetime.strptime(os.path.basename(observation['bands'][0]['sf_files'][1]), "%Y-%m-%d-%H:%M:%S.sf")
+                                        observation['sf_file_len'] = (t1-t0).seconds
+                                    except ValueError as err:
+                                        self.logger.warn("Incorrect filename {} or {}".format(observation['bands'][0]['sf_files'][0],observation['bands'][0]['sf_files'][1]))
+                                        observation['sf_file_len'] = 10.0
 
 
-                            self.observations.append(observation)
+                                self.observations.append(observation)
 
 
     def parse_obsheader(self, hdrfile):
