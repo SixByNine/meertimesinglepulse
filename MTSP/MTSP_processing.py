@@ -30,8 +30,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.25"
-        self.updated = "2022-04-11"
+        self.version = "1.26"
+        self.updated = "2022-09-09"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -703,7 +703,7 @@ class MTSP:
             self.logger.info("bscrunch by {}".format(bin_scrunch))
             pl_nfo['bscrunch'] = bin_scrunch
 
-            phases = np.linspace(0, 1, nbin/bin_scrunch, endpoint=False)
+            phases = np.linspace(0, 1, int(nbin/bin_scrunch), endpoint=False)
             offmask = windows_to_mask(offwindows[0] , phases)
             onmask = windows_to_mask(onwindows[0], phases)
 

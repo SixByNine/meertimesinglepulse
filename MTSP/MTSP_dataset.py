@@ -82,7 +82,10 @@ class MTSP_dataset:
             if os.path.exists(zapfile):
                 with open(zapfile) as f:
                     zap_info = json.load(f)
-                    zap_info['chan_list'] = get_adjusted_chans(zap_info, nchan)
+                    if 'chan_list' in zap_info:
+                        zap_info['chan_list'] = get_adjusted_chans(zap_info, nchan)
+                    else:
+                        zap_info['chan_list'] = []
                     zap_info['nchans'] = nchan
                     if zap_info['use_defaults']:
                         zap_info['chan_list'] = [int(c) for c in np.unique(np.concatenate((zap_info['chan_list'], get_adjusted_chans(default_zap_info, nchan))))]
