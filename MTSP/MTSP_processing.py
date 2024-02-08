@@ -30,8 +30,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.26"
-        self.updated = "2022-09-09"
+        self.version = "1.30"
+        self.updated = "2024-02-08"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -202,7 +202,7 @@ class MTSP:
                 pl_nfo['calibration'] = "V/H Correction Applied"
 
 
-            avT.convert_state(b"Stokes")
+            avT.convert_state("Stokes")
 
             self.logger.info("RFI Clean (remove pre-determined channels)")
             # 2. Initial cleaning
@@ -863,7 +863,7 @@ class MTSP:
 
         if do_debaseline:
             self.logger.debug("Debaseline")
-            debaseline(dat, offmask)
+            debaseline(dat, offmask,self.logger)
             self.logger.debug("Debaseline - done")
         else:
             self.logger.debug("No debaseline as disabled -- try to directly estimate mean of noise to subtract")

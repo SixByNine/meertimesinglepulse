@@ -345,11 +345,12 @@ def make_new_predictor(ar,work_dir,logger):
 
 
 
-def debaseline(dat, mask):
+def debaseline(dat, mask,logger):
     nsub, nband, npol, nbin = dat.shape
     for iband in range(nband):
         for ipol in range(npol):
-            dat[:,iband,ipol,:] = gp_smooth(dat[:,iband,ipol,:],mask)
+            logger.debug("{} {}".format(iband,ipol))
+            dat[:,iband,ipol,:] = gp_smooth(dat[:,iband,ipol,:],mask,logger)
             #dat[:,iband,ipol,:] = spline_smooth(dat[:,iband,ipol,:],mask)
 
 def demean(dat):
@@ -397,8 +398,9 @@ def demean(dat):
         for ipol in range(npol):
             dat[:,iband,ipol,:] -= mu## remove the mean from this band/pol
 
-def gp_smooth(dat,mask):
+def gp_smooth(dat,mask,logger):
     nsub,nbin=dat.shape
+    logger.debug("gp_smooth {}".format(dat.shape))
 
     flat = np.reshape(dat,(-1))
     x    = np.linspace(0,nsub,nbin*nsub,endpoint=False)
@@ -428,12 +430,22 @@ def gp_smooth(dat,mask):
     off_y = scl.fit_transform(off_y.reshape(-1, 1)).flatten()
 
     k=1.0*gp.kernels.RBF(length_scale=1.0, length_scale_bounds=(1.0,256.0))  + gp.kernels.WhiteKernel(noise_level=1.0)
-    r = gp.GaussianProcessRegressor(kernel=k)
+    r = gp.GaussianProcessRegressor(kernel=k,copy_X_train=False)
     r.fit(np.array(off_x).reshape((-1,1)),off_y)
-    model = scl.inverse_transform(r.predict(x.reshape((-1,1))))
 
+    clean = np.zeros_like(dat)
+    logger.debug("form clean {}".format(clean.shape))
+    isub=0
+    for x_onepulse in xx:
+        pred = r.predict(x_onepulse.reshape(-1,1))
+        model = scl.inverse_transform(pred.reshape(-1,1)).flatten()
+        clean[isub] += dat[isub]-model
+        isub += 1
 
-    clean = np.reshape(flat-model,(nsub,nbin))
+    del r
+
+    logger.debug("done form clean {}".format(clean.shape))
+
     clean = (clean.T - np.mean(clean[:,mask],axis=1).T).T
     return clean
 

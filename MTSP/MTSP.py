@@ -204,6 +204,7 @@ def run_MTSP():
                     job_file.write("#SBATCH --account=oz005 \n")
                     job_file.write("#SBATCH --cpus-per-task={} \n".format(nthread))
                     job_file.write("echo {}\n".format(os.path.join(batdir, jobid + ".out")))
+                    job_file.write("source ~/mtsp_pyextra/bin/activate # Activate the python environment\n")
                     job_file.write("srun python {} {} --exec-id {} {} -t {}\n".format(mtsp_script, our_opts, obs['uid'], jsonfile, nthread))
                 ijob+=1
 

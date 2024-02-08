@@ -85,7 +85,7 @@ def process_one_pulse(pn):
         apply_pol_cal(sp_ar,cal=calibrator)
         apply_channel_mask(sp_ar, channel_mask)
         sp_ar.defaraday()
-        sp_ar.convert_state(b"Stokes")
+        sp_ar.convert_state("Stokes")
 
         sp_ar.fscrunch_to_nchan(nchan_scrunch)
 
