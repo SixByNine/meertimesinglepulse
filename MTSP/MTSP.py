@@ -20,6 +20,7 @@ def run_MTSP():
     parser.add_argument("-p", "--psr", default="J", help="filter by pulsar name")
     parser.add_argument("-L", "--psrlist", default=None, help="filter by pulsar name using a list")
     parser.add_argument("-u", "--utc", default="2", help="filter by observation UTC")
+    parser.add_argument("--filelist", default=None, help="File containing specific pulsar/UTC pairs")
     parser.add_argument("-T", "--stddir", default=MTSP_settings['stddir'], help="Template directory")
     parser.add_argument("-E", "--ephdir", default=MTSP_settings['ephdir'], help="Ephemeris directory")
     parser.add_argument("-J", "--jonesidx", default=MTSP_settings['jones_index'], help="Jones calibration files index")
@@ -69,18 +70,28 @@ def run_MTSP():
         read_psr_override(args.dm_override, psrinfo, key='dm')
         read_psr_override(args.rm_override, psrinfo, key='rm')
         dat = MTSP_settings['datasetclass'](logger)
-        if args.psrlist is None:
-            dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc, min_n_sf=args.min_sf)
-        else:
-            logger.info("Scanning for list of pulsars {}".format(args.psrlist))
-            psrlist=[]
-            with open(args.psrlist) as f:
+
+        if args.filelist:
+            logger.info("Using list of specific files {}".format(args.filelist))
+            with open(args.filelist) as f:
                 for line in f:
                     e=line.split()
-                    psrlist.append(e[0])
-            logger.info("Found {} pulsars in list".format(len(psrlist)))
-            for psr in psrlist:
-                dat.scan_directory(args.input_root, psrmask=psr, utcmask=args.utc, min_n_sf=args.min_sf)
+                    psr=e[0]
+                    utc=e[1]
+                    dat.scan_directory(args.input_root, psrmask=psr, utcmask=utc, min_n_sf=args.min_sf)
+        else:
+            if args.psrlist is None:
+                dat.scan_directory(args.input_root, psrmask=args.psr, utcmask=args.utc, min_n_sf=args.min_sf)
+            else:
+                logger.info("Scanning for list of pulsars {}".format(args.psrlist))
+                psrlist=[]
+                with open(args.psrlist) as f:
+                    for line in f:
+                        e=line.split()
+                        psrlist.append(e[0])
+                logger.info("Found {} pulsars in list".format(len(psrlist)))
+                for psr in psrlist:
+                    dat.scan_directory(args.input_root, psrmask=psr, utcmask=args.utc, min_n_sf=args.min_sf)
         dat.fill_psr_dict(template_dir=args.stddir, \
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
