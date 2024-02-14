@@ -43,6 +43,7 @@ def run_MTSP():
     parser.add_argument("-w", "--wait", action='store_true', help="Add some time delays if launching many jobs")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("--done-since", type=float, help="Don't reprocess files processed with this version or later")
+    parser.add_argument("--only-reproc", action='store_true', help="Only reprocess files, don't do any new ones")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
     args = parser.parse_args()
@@ -84,7 +85,7 @@ def run_MTSP():
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
 
-        dat.check_already_done(args.done_since,args.outdir)
+        dat.check_already_done(args.done_since,args.outdir,only_reproc=args.only_reproc)
 
         dat.fill_cal_info(args.jonesidx, args.no_calibrate,args.cal_valid_after)
 
@@ -198,7 +199,7 @@ def run_MTSP():
                     job_file.write("#SBATCH --job-name={} \n".format(jobid))
                     job_file.write("#SBATCH --output={} \n".format(os.path.join(batdir, jobid + ".out")))
                     job_file.write("#SBATCH --ntasks=1 \n")
-                    job_file.write("#SBATCH --mem=16g \n")  # I think this is not a big deal.
+                    job_file.write("#SBATCH --mem=8g \n")  # I think this is not a big deal.
                     job_file.write("#SBATCH --tmp={:.0f}GB \n".format(np.ceil(disk_size)))
                     job_file.write("#SBATCH --time={:d}:{:d}:00 \n".format(hours_walltime, mins_walltime))
                     job_file.write("#SBATCH --account=oz005 \n")
