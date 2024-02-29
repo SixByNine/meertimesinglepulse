@@ -138,7 +138,7 @@ def plot_folded_archive(data, template, flo,fhi, zap_chans, ipol, plotname,psrna
     tx = np.linspace(-1, 2, 3 * tnbin, endpoint=False)
 
     def f(a0,a1):
-        a0.imshow(cc, aspect='auto', origin='lower', extent=[-1, 2, flo,fhi])
+        a0.imshow(cc, interpolation='nearest', aspect='auto', origin='lower', extent=[-1, 2, flo,fhi])
         a1.plot(x, totalV, color='blue', alpha=0.7)
         a1.plot(x, totalQ, color='purple',alpha=0.7)
         a1.plot(x, totalU, color='orange', alpha=0.7)
@@ -212,7 +212,7 @@ def plot_position_angle(x,y0, pa, lin, lin_rms, totalprof, totallin, totalcirc, 
     pac[:, :, 3] = lin
 
     def f(a0,a1):
-        a0.imshow(pac, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a0.imshow(pac, interpolation='nearest', aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
         a1.plot(x, totallin, color='red')
         a1.plot(x, totalcirc, color='blue', alpha=0.7)
         a1.plot(x, totalprof[0], color='k', alpha=0.7)
@@ -234,7 +234,7 @@ def plot_lin_frac(x,y0, data, lin, totalprof, totallin, lin_rms, plotname, psrna
     total_lin_rms = lin_rms/np.sqrt(float(nsub))/totalprof[0]
     totalfrac[totalfrac < 3*np.abs(lin_rms)] = 0
     def f(a0,a1):
-        a0.imshow(linc, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a0.imshow(linc, interpolation='nearest', aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
         a1.plot(x,totalfrac,color='darkred',ls='None',marker='.')
         a1.plot(x,totallin/np.amax(totalprof[0]),color='red',alpha=0.4)
         a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
@@ -260,7 +260,7 @@ def plot_cir_frac(x,y0, data, cir_rms, totalprof, plotname, psrname, plot_window
 
     totalfrac[np.abs(totalfrac) < 3*np.abs(total_cir_rms)] = 0
     def f(a0,a1):
-        a0.imshow(circ, aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
+        a0.imshow(circ, interpolation='nearest',aspect='auto', origin='lower', extent=[-1, 2, y0 + 0, y0 + nsub])
         a1.plot(x,totalfrac,color='darkblue',ls='None',marker='.')
         a1.plot(x,totalcir/np.amax(totalprof[0]),color='blue',alpha=0.4)
         a1.plot(x,totalprof[0]/np.amax(totalprof[0]),color='k',alpha=0.4)
@@ -285,7 +285,7 @@ def plot_single_pol(x, y0, data, totalprof, plotname, psrname, ipol=0, plot_wind
         vmin = -vmax
 
     def f(a0,a1):
-        a0.imshow(data[:, ipol, :], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, y0 + 0, y0 + nsub],vmax=vmax, vmin=vmin)
+        a0.imshow(data[:, ipol, :], interpolation='nearest',aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, y0 + 0, y0 + nsub],vmax=vmax, vmin=vmin)
         color='k'
         if ipol==1:
             color='purple'
@@ -362,7 +362,7 @@ def plot_2dfs(dat,plotname,psrname, plot_windows):
         freq_Y = np.fft.fftshift(freq_Y)
 
 
-        a0.imshow(np.sqrt(CC[fftlen//2+1:,::-1]), aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
+        a0.imshow(np.sqrt(CC[fftlen//2+1:,::-1]), interpolation='nearest',aspect='auto', origin='lower', cmap=cmap, extent=[freq_X[0],freq_X[-1],freq_Y[fftlen//2+1],freq_Y[-1]])
         a1.plot(freq_X, np.sum(CC,axis=0), color='k')
         a0.set_xlim(freq_X[0],freq_X[-1])
         a1.set_xlim(freq_X[0],freq_X[-1])
@@ -449,7 +449,7 @@ def plot_lrf_spec(dat,plotname,psrname,plot_windows=None):
     mod_index /= 3.
 
     def f(a0, a1):
-        a0.imshow(np.sqrt(padded[1:,:]), aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
+        a0.imshow(np.sqrt(padded[1:,:]), interpolation='nearest', aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
         a1.plot(x, totalprof, color='k')
         a1.plot(x[mod_mask], mod_index[mod_mask], color='gray',marker='.',ls='None')
 
@@ -488,7 +488,7 @@ def plot_autocorr(dat,plotname,psrname,plot_windows=None):
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     def f(a0, a1):
-        a0.imshow(padded, aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nlag])
+        a0.imshow(padded, interpolation='nearest', aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, nlag])
         a1.plot(x, totalprof[0], color='k')
 
     fig, a0, a1 = do_plot(f, plot_windows,figsize=(6,6))
@@ -525,7 +525,7 @@ def plot_pulse_intensity_hist(dat,plotname,psrname,plot_windows=None):
     x = np.linspace(-1, 2, 3 * nbin, endpoint=False)
 
     def f(a0,a1):
-        a0.imshow(np.sqrt(padded), aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
+        a0.imshow(np.sqrt(padded), interpolation='nearest', aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, 0, np.amax(dat)])
         a1.plot(x, totalprof[0], color='k')
 
     fig,a0,a1 = do_plot(f,plot_windows,figsize=(6,6))
@@ -658,7 +658,7 @@ def plot_lrfs2(dat, plotname, psrname, plot_window=None, offmask=None, start=0, 
     plt.ylabel("frequency")
 
     plt.subplot2grid((5, 3), (1, 1), rowspan=3, colspan=2)
-    plt.imshow(padded[1:,:], aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
+    plt.imshow(padded[1:,:], interpolation='nearest', aspect='auto', origin='lower', cmap=cmap, extent=[-1, 2, freq[1], freq[-1]])
     plt.xlim(pw[0],pw[1])
     plt.tick_params(labelleft=False, labelbottom=False)
 

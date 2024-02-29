@@ -45,6 +45,7 @@ def run_MTSP():
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("--done-since", type=float, help="Don't reprocess files processed with this version or later")
     parser.add_argument("--only-reproc", action='store_true', help="Only reprocess files, don't do any new ones")
+    parser.add_argument("--walltime-factor", type=float, default=1.0, help="scale walltime by a factor")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
     args = parser.parse_args()
@@ -182,9 +183,9 @@ def run_MTSP():
                 #for nthread in [1, 2, 4, 6, 8, 12, 16]:
 
 
-                for nthread in [1, 2, 4, 6]:
+                for nthread in [1, 2, 4]:
                     thread_factor = np.power(nthread, -0.9)
-                    walltime = max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 3600.0)
+                    walltime = args.walltime_factor * max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 3600.0)
                     hours_walltime = int(walltime / 3600.0)
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
                     if nthread >= args.threads and hours_walltime < 12:
