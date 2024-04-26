@@ -42,6 +42,7 @@ def run_MTSP():
     parser.add_argument("--no-calibrate", action='store_true', help="Process even if no calibration can be done")
     parser.add_argument("--cal-valid-after", type=float, default=MTSP_settings['cal_valid_after'], help="Hours a calibrator remains valid after the epoch")
     parser.add_argument("-w", "--wait", action='store_true', help="Add some time delays if launching many jobs")
+    parser.add_argument("--wait-num", default=100, type=int, help="number of jobs to run initially when waiting")
     parser.add_argument("-v", "--verbose", action='store_true', help="Verbose mode")
     parser.add_argument("--done-since", type=float, help="Don't reprocess files processed with this version or later")
     parser.add_argument("--only-reproc", action='store_true', help="Only reprocess files, don't do any new ones")
@@ -169,8 +170,8 @@ def run_MTSP():
             ijob=0
             wait_cmd = ""
             for obs in obslist:
-                if args.wait and ijob > 50:
-                    wait_cmd="--begin=now+{}".format(1800*int(ijob/50))
+                if args.wait and ijob > args.wait_num:
+                    wait_cmd="--begin=now+{}".format(int(1800*(ijob/args.wait_num)))
                 our_opts=list(opts)
                 jobid = "mtsp_{}".format(obs['uid'])
                 n_sf = len(obs['bands'][0]['sf_files'])
@@ -204,14 +205,14 @@ def run_MTSP():
                 our_opts = " ".join(our_opts)
                 logger.info(
                         "Creating Job {} ({} sf files, walltime={:02d}:{:02d}, disk={:.0f} GB, threads={})".format(jobid, n_sf, hours_walltime, mins_walltime,disk_size,nthread))
-                launch.write("sbatch {} {}# walltime={}:{}\n".format(job_file_name,wait_cmd, hours_walltime, mins_walltime))
+                launch.write("sbatch {} {} # walltime={}:{}\n".format(wait_cmd,job_file_name, hours_walltime, mins_walltime))
 
                 with open(job_file_name, "w") as job_file:
                     job_file.write("#!/bin/bash \n")
                     job_file.write("#SBATCH --job-name={} \n".format(jobid))
                     job_file.write("#SBATCH --output={} \n".format(os.path.join(batdir, jobid + ".out")))
                     job_file.write("#SBATCH --ntasks=1 \n")
-                    job_file.write("#SBATCH --mem=8g \n")  # I think this is not a big deal.
+                    job_file.write("#SBATCH --mem=4g \n")  # I think this is not a big deal.
                     job_file.write("#SBATCH --tmp={:.0f}GB \n".format(np.ceil(disk_size)))
                     job_file.write("#SBATCH --time={:d}:{:d}:00 \n".format(hours_walltime, mins_walltime))
                     job_file.write("#SBATCH --account=oz005 \n")
