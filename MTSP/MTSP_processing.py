@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import json
 import multiprocessing
+import time
 
 from MTSP_functions import apply_pol_cal, clean_firststage, mask_to_windows, windows_to_mask, get_onoff, \
     apply_channel_mask, clean_secondstage, combine_freq, combine_time, get_wrap_phase, make_new_predictor, \
@@ -30,8 +31,8 @@ class MTSP:
         self.workdir = workdir
         self.outdir = outdir
         self.logger = logger
-        self.version = "1.32"
-        self.updated = "2024-05-08"
+        self.version = "1.40"
+        self.updated = "2024-11-21"
         self.pulses_per_block = pulses_per_block
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
@@ -71,8 +72,7 @@ class MTSP:
         """
         self.logger.info("Process Fold on {} observations".format(len(observations)))
         nfo_list = []
-        ompenv = os.environ.copy()
-        ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
+        
         for input_data in observations:
             # 0. Create working directories
 
@@ -130,36 +130,18 @@ class MTSP:
             avT_data = []
             band_names = []
             for band in input_data['bands']:
-                total_length = get_total_length(band['sf_files'])
-                self.logger.info("Total observing length {:.2f}s".format(total_length))
-                cmd = [self.dspsr]
-                cmd.extend(self.dspsr_options)
-                cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
-                cmd.extend(["-E", ephemeris])
-                cmd.extend(['-O', utc])
-                cmd.extend(['-e', "avT_{}".format(band['name'])])
-
-                if 'trim_start' in zap_info:
-                    cmd.extend(['-S',"{:.2f}".format(float(zap_info['trim_start']))])
-                    total_length -= float(zap_info['trim_start'])
-
-                if 'trim_end' in zap_info:
-                    cmd.extend(['-T',"{:.2f}".format(total_length - float(zap_info['trim_end']))])
-                    total_length -= float(zap_info['trim_end'])
-
-                if 'extra_fold_dspsr_options' in zap_info:
-                    cmd.extend(zap_info['extra_fold_dspsr_options'])
-
-                cmd.extend(band['sf_files'])
-                self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
-                pl_nfo['processing_log']['fold'].append(print_args(cmd))
-                proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
-                stdout, stderr = proc.communicate()
-                self.logger.info(stdout.decode("UTF-8"))
-                self.logger.info(stderr.decode("UTF-8"))
-                avT_data.append(os.path.join(work_dir, "{}.avT_{}".format(utc, band['name'])))
+                avT_filename = self.fold_one_band(work_dir, utc, psr, zap_info, ephemeris, pl_nfo, avT_data, band_names, band)
+                error_count=0
+                while not os.path.isfile(avT_filename):
+                    if error_count > 30:
+                        raise RuntimeError("Failed to create {} after 30 tries".format(avT_filename))
+                    self.logger.error("Failed to create {}".format(avT_filename))
+                    time.sleep(error_count)
+                    self.logger.error("Retry")
+                    avT_filename = self.fold_one_band(work_dir, utc, psr, zap_info, ephemeris, pl_nfo, avT_data, band_names, band)
+                    
+                avT_data.append(avT_filename)
                 band_names.append(band['name'])
-
             # 1.1 join sub-bands
             pl_nfo['orig_subbands'] = len(input_data['bands'])
             if len(input_data['bands']) > 1:
@@ -326,6 +308,42 @@ class MTSP:
             self.logger.info("Done")
         return nfo_list
 
+    def fold_one_band(self, work_dir, utc, psr, zap_info, ephemeris, pl_nfo, avT_data, band_names, band):
+        ompenv = os.environ.copy()
+        ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
+        total_length = get_total_length(band['sf_files'])
+        self.logger.info("Total observing length {:.2f}s".format(total_length))
+        cmd = [self.dspsr]
+        cmd.extend(self.dspsr_options)
+        cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
+        cmd.extend(["-E", ephemeris])
+        cmd.extend(['-O', utc])
+        cmd.extend(['-e', "avT_{}".format(band['name'])])
+
+        if 'trim_start' in zap_info:
+            cmd.extend(['-S',"{:.2f}".format(float(zap_info['trim_start']))])
+            total_length -= float(zap_info['trim_start'])
+
+        if 'trim_end' in zap_info:
+            cmd.extend(['-T',"{:.2f}".format(total_length - float(zap_info['trim_end']))])
+            total_length -= float(zap_info['trim_end'])
+
+        if 'extra_fold_dspsr_options' in zap_info:
+            cmd.extend(zap_info['extra_fold_dspsr_options'])
+
+        cmd.extend(band['sf_files'])
+        self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
+        pl_nfo['processing_log']['fold'].append(print_args(cmd))
+        proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
+        stdout, stderr = proc.communicate()
+        self.logger.info(stdout.decode("UTF-8"))
+        self.logger.info(stderr.decode("UTF-8"))
+        
+        avT_filename = os.path.join(work_dir, "{}.avT_{}".format(utc, band['name']))
+        return avT_filename
+
+
+
     def process_single(self, pl_nfos):
         """
         Executes the 'single-pulse archive generation' section of the MTSP pipeline
@@ -453,8 +471,7 @@ class MTSP:
             avTCz = psrchive.Archive_load(avTCz_name)
             pred = make_new_predictor(avTCz, work_dir, self.logger)
 
-            ompenv = os.environ.copy()
-            ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
+
             tracker = sp_file_tracker(self.logger)
             sf_start = 0
             more_data = True
@@ -462,37 +479,34 @@ class MTSP:
                 self.logger.info("Next block {} -> {}".format(sf_start, sf_start + sf_files_per_block))
                 for band in input_data['bands']:
                     ext = "sp_{}".format(band['name'])
-                    cmd = [self.dspsr]
-                    cmd.extend(self.dspsr_options)
-                    cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
-                    cmd.extend(['-s', '-K'])  # Single pulse mode, dedisperse output
-                    cmd.extend(["-E", ephemeris])
-                    cmd.extend(['-e', "sp_{}".format(band['name'])])
-
                     if sf_start >= len(band['sf_files']):
                         more_data = False
                         self.logger.info("No more data!")
                         break
 
                     sf_files = sorted(band['sf_files'])[sf_start:sf_start + sf_files_per_block]
+                    
+                    expected_number_of_pulses= len(sf_files) * pulses_per_sf_file
+                    min_number_of_pulses = expected_number_of_pulses-pulses_per_sf_file # Hopefully this makes sense.
 
-                    cmd.extend(sf_files)
-
-                    self.logger.info("Process {} sf files".format(len(sf_files)))
-                    self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
-
-                    pl_nfo['processing_log']['single'].append(print_args(cmd))
-
-                    proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
-                                            env=ompenv)
-                    stdout, stderr = proc.communicate()
-                    self.logger.info(stdout.decode("UTF-8"))
-                    self.logger.info(stderr.decode("UTF-8"))
+                    self.dspsr_one_block(pl_nfo, work_dir, psr, ephemeris, sf_files, band)
 
                     output_files = []
                     for fn in os.scandir(work_dir):
                         if fn.name.endswith(".{}".format(ext)):
                             output_files.append(fn.name)
+                    self.logger.info("Found {} pulses, expected ~{} want at least {}".format(len(output_files),expected_number_of_pulses,min_number_of_pulses))
+                    error_count=0
+                    while len(output_files) < min_number_of_pulses:
+                        self.logger.error("Only {} pulses found - not enough, try again...".format(len(output_files)))
+                        if error_count > 30:
+                            raise RuntimeError("Giving up after 30 tries")
+                        time.sleep(error_count)
+                        self.logger.info("Retry dspsr")
+                        self.dspsr_one_block(pl_nfo, work_dir, psr, ephemeris, sf_files, band)
+                        for fn in os.scandir(work_dir):
+                            if fn.name.endswith(".{}".format(ext)):
+                                output_files.append(fn.name)
 
                     tracker.add_sp_files(output_files, band['name'])
 
@@ -622,6 +636,29 @@ class MTSP:
                 json.dump(pl_nfo, fp)
 
         return pl_nfos
+
+    def dspsr_one_block(self, pl_nfo, work_dir, psr, ephemeris, sf_files, band):
+        ompenv = os.environ.copy()
+        ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
+        cmd = [self.dspsr]
+        cmd.extend(self.dspsr_options)
+        cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
+        cmd.extend(['-s', '-K'])  # Single pulse mode, dedisperse output
+        cmd.extend(["-E", ephemeris])
+        cmd.extend(['-e', "sp_{}".format(band['name'])])
+
+        cmd.extend(sf_files)
+
+        self.logger.info("Process {} sf files".format(len(sf_files)))
+        self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
+
+        pl_nfo['processing_log']['single'].append(print_args(cmd))
+
+        proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            env=ompenv)
+        stdout, stderr = proc.communicate()
+        self.logger.info(stdout.decode("UTF-8"))
+        self.logger.info(stderr.decode("UTF-8"))
 
     def process_plots(self, pl_nfos):
         self.logger.info("Process Plots on {} observations".format(len(pl_nfos)))
