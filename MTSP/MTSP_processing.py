@@ -37,6 +37,8 @@ class MTSP:
         self.pulse_bundle_size = pulse_bundle_size
         self.nchan_scrunch = nchan_scrunch
         self.nthread = threads
+        self.logger.info("MTSP version {} updated {}".format(self.version, self.updated))
+        self.logger.info("psrchive from {}".format(psrchive.__file__))
 
     def get_nfos(self, observations, stage='fold'):
         self.logger.info("Find fold nfo on {} observations".format(len(observations)))
@@ -130,12 +132,16 @@ class MTSP:
             avT_data = []
             band_names = []
             for band in input_data['bands']:
+                self.logger.info("Process band {}".format(band['name']))
+                
+
                 avT_filename = self.fold_one_band(work_dir, utc, psr, zap_info, ephemeris, pl_nfo, avT_data, band_names, band)
                 error_count=0
                 while not os.path.isfile(avT_filename):
                     if error_count > 30:
                         raise RuntimeError("Failed to create {} after 30 tries".format(avT_filename))
                     self.logger.error("Failed to create {}".format(avT_filename))
+                    error_count+=1
                     time.sleep(error_count)
                     self.logger.error("Retry")
                     avT_filename = self.fold_one_band(work_dir, utc, psr, zap_info, ephemeris, pl_nfo, avT_data, band_names, band)
@@ -199,11 +205,12 @@ class MTSP:
 
             if zap_info['auto_zap']:
                 self.logger.info("RFI Clean (stage 1)")
-                zapmask = clean_firststage(clean_input, std)
+                self.logger.info("Prepare Channel Mask")
+                zapmask = clean_firststage(clean_input, std,self.logger)
                 channel_mask = np.arange(len(zapmask))[zapmask]
 
                 clean = clean_input.clone()
-
+                self.logger.info("Apply Channel Mask")
                 apply_channel_mask(clean, channel_mask)
 
                 # 3. Find on/off regions
@@ -313,6 +320,14 @@ class MTSP:
         ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
         total_length = get_total_length(band['sf_files'])
         self.logger.info("Total observing length {:.2f}s".format(total_length))
+        for f in band['sf_files']:
+            if not os.path.isfile(f):
+                self.logger.error("Missing file {}".format(f))
+                raise FileNotFoundError("Missing file {}".format(f))
+            with open(f,"rb") as fp:
+                dat = fp.read(1024) # Try reading 1kb from file
+                self.logger.info("Can open {} read {} bytes".format(f,len(dat)))
+                pass
         cmd = [self.dspsr]
         cmd.extend(self.dspsr_options)
         cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
@@ -332,13 +347,35 @@ class MTSP:
             cmd.extend(zap_info['extra_fold_dspsr_options'])
 
         cmd.extend(band['sf_files'])
-        self.logger.info("Execute dspsr: '{}'".format(print_args(cmd)))
+        #self.logger.info("Execute dspsr with run(): '{}'".format(print_args(cmd)))
         pl_nfo['processing_log']['fold'].append(print_args(cmd))
-        proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
-        stdout, stderr = proc.communicate()
+        #proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE, env=ompenv)
+        #stdout, stderr = proc.communicate()
+        # proc = subprocess.run(cmd, cwd=work_dir, env=ompenv, capture_output=True)
+
+        # stdout,stderr = proc.stdout,proc.stderr
+        # self.logger.info(stdout.decode("UTF-8"))
+        # self.logger.info(stderr.decode("UTF-8"))
+        shellcmd=print_args(cmd)+f" > {work_dir}/dspsr.log 2>&1"
+        with open(f"{work_dir}/dspsr.sh","w") as fp:
+            fp.write("#!/bin/bash\n")
+            fp.write("export OMP_NUM_THREADS={}\n".format(self.nthread))
+            fp.write("echo 'Source working dspsr env'\n")
+            fp.write("source /home/mkeith/dspsr_works_env\n")
+            fp.write("echo 'Running dspsr with command:'\n")
+            fp.write(f"echo \"{shellcmd}\"\n")
+            fp.write("which dspsr\n")
+            fp.write(f"cd {work_dir}\n")
+            fp.write(f"{shellcmd}\n\n")
+        self.logger.info(f"Execute dspsr with shell script: '{work_dir}/dspsr.sh'")
+
+        proc = subprocess.run(["/bin/bash",f"{work_dir}/dspsr.sh"],capture_output=True)
+        stdout,stderr = proc.stdout,proc.stderr
         self.logger.info(stdout.decode("UTF-8"))
         self.logger.info(stderr.decode("UTF-8"))
-        
+
+        cp = subprocess.run(["ls", "-l", work_dir], capture_output=True)
+        self.logger.info(cp.stdout.decode("UTF-8"))
         avT_filename = os.path.join(work_dir, "{}.avT_{}".format(utc, band['name']))
         return avT_filename
 
@@ -451,7 +488,20 @@ class MTSP:
 
             channel_mask = pl_nfo['zap_chans']
 
-            pulses_per_sf_file = pl_nfo['input_data']['sf_file_len'] / psr['info']['period']
+            # Work out the spin frequency.
+            f0=1/psr['info']['period']
+            # But this may be wrong... so check the par file
+            try:
+                with open(psr['ephemeris']) as parf:
+                    for line in parf:
+                        if line.startswith("F0"):
+                            e=line.split()
+                            f0=float(e[1])
+            except Exception:
+                self.logger.exception("Errror getting F0")
+
+            pulses_per_sf_file = pl_nfo['input_data']['sf_file_len'] * f0
+            self.logger.info(f"Pulsar F0={f0} ; pulses per sf file: {pulses_per_sf_file}")
             sf_files_per_block = max(2, int(np.ceil(self.pulses_per_block / pulses_per_sf_file)))
 
             self.logger.info("process max {} .sf files at a time".format(sf_files_per_block))
@@ -487,7 +537,7 @@ class MTSP:
                     sf_files = sorted(band['sf_files'])[sf_start:sf_start + sf_files_per_block]
                     
                     expected_number_of_pulses= len(sf_files) * pulses_per_sf_file
-                    min_number_of_pulses = expected_number_of_pulses-pulses_per_sf_file # Hopefully this makes sense.
+                    min_number_of_pulses = expected_number_of_pulses-pulses_per_sf_file*2 # Hopefully this makes sense.
 
                     self.dspsr_one_block(pl_nfo, work_dir, psr, ephemeris, sf_files, band)
 
@@ -501,9 +551,11 @@ class MTSP:
                         self.logger.error("Only {} pulses found - not enough, try again...".format(len(output_files)))
                         if error_count > 30:
                             raise RuntimeError("Giving up after 30 tries")
+                        error_count+=1
                         time.sleep(error_count)
                         self.logger.info("Retry dspsr")
                         self.dspsr_one_block(pl_nfo, work_dir, psr, ephemeris, sf_files, band)
+                        output_files=[]
                         for fn in os.scandir(work_dir):
                             if fn.name.endswith(".{}".format(ext)):
                                 output_files.append(fn.name)
@@ -640,6 +692,17 @@ class MTSP:
     def dspsr_one_block(self, pl_nfo, work_dir, psr, ephemeris, sf_files, band):
         ompenv = os.environ.copy()
         ompenv['OMP_NUM_THREADS'] = "{}".format(self.nthread)
+
+
+        for f in sf_files:
+            if not os.path.isfile(f):
+                self.logger.error("Missing file {}".format(f))
+                raise FileNotFoundError("Missing file {}".format(f))
+            with open(f,"rb") as fp:
+                dat = fp.read(1024) # Try reading 1kb from file
+                self.logger.info("Can open {} read {} bytes".format(f,len(dat)))
+                
+
         cmd = [self.dspsr]
         cmd.extend(self.dspsr_options)
         cmd.extend(['-j', 'edit rm={}'.format(psr['info']['rm'])])
@@ -654,11 +717,32 @@ class MTSP:
 
         pl_nfo['processing_log']['single'].append(print_args(cmd))
 
-        proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
-                                            env=ompenv)
-        stdout, stderr = proc.communicate()
+        shellcmd=print_args(cmd)+f" > {work_dir}/dspsr.log 2>&1"
+        with open(f"{work_dir}/dspsr.sh","w") as fp:
+            fp.write("#!/bin/bash\n")
+            fp.write("export OMP_NUM_THREADS={}\n".format(self.nthread))
+            fp.write("echo 'Source working dspsr env'\n")
+            fp.write("source /home/mkeith/dspsr_works_env\n")
+            fp.write("echo 'Running dspsr with command:'\n")
+            fp.write(f"echo \"{shellcmd}\"\n")
+            fp.write("which dspsr\n")
+            fp.write(f"cd {work_dir}\n")
+            fp.write(f"{shellcmd}\n\n")
+        self.logger.info(f"Execute dspsr with shell script: '{work_dir}/dspsr.sh'")
+
+        proc = subprocess.run(["/bin/bash",f"{work_dir}/dspsr.sh"],capture_output=True)
+        stdout,stderr = proc.stdout,proc.stderr
         self.logger.info(stdout.decode("UTF-8"))
         self.logger.info(stderr.decode("UTF-8"))
+
+        # proc = subprocess.Popen(cmd, cwd=work_dir, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
+        #                                     env=ompenv)
+        # stdout, stderr = proc.communicate()
+        # self.logger.info(stdout.decode("UTF-8"))
+        # self.logger.info(stderr.decode("UTF-8"))
+
+        cp = subprocess.run(["ls", "-l", work_dir], capture_output=True)
+        self.logger.info(cp.stdout.decode("UTF-8"))
 
     def process_plots(self, pl_nfos):
         self.logger.info("Process Plots on {} observations".format(len(pl_nfos)))

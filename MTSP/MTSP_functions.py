@@ -99,7 +99,7 @@ def get_snr(archive,std):
         snr=0
     return snr
 
-def clean_firststage(archive,std):
+def clean_firststage(archive,std,logger):
     """
     Clean the archive using a standard template. Look for deviations from the standard in each channel.
     """
@@ -118,7 +118,6 @@ def clean_firststage(archive,std):
             snr[i]=1
             mse[i]=0
     stat=mse/snr
-
     # Compute statistics after masking pre-determined bad channels.
     stat -= np.median(stat[pre_mask])
     q25, q75 = np.percentile(stat[pre_mask], 25), np.percentile(stat[pre_mask], 75)
@@ -130,7 +129,6 @@ def clean_firststage(archive,std):
     zap = np.logical_or(stat > upper, stat < lower)
     zap = np.logical_or(mse==0, zap)
     zap = np.logical_or(zap, np.logical_not(pre_mask))
-
     return zap
 
 

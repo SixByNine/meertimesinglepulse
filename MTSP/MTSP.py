@@ -186,7 +186,7 @@ def run_MTSP():
 
                 for nthread in [1, 2, 4]:
                     thread_factor = np.power(nthread, -0.9)
-                    walltime = args.walltime_factor * max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 3600.0)
+                    walltime = args.walltime_factor * max(2 * n_sf * pulses_per_sf_file * thread_factor + 1800.0 + 3600 * n_sf * sf_file_length / 400.0, 2000.0)
                     hours_walltime = int(walltime / 3600.0)
                     mins_walltime = int((walltime - hours_walltime * 3600.0) / 60.0)
                     if nthread >= args.threads and hours_walltime < 12:
