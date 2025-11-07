@@ -32,6 +32,8 @@ parser.add_argument("--efac", action='store_true', help='Fit for an off pulse "e
 parser.add_argument("--replot-only","-P", action='store_true', help='Only replot results')
 parser.add_argument("--benchmark", action='store_true', help='Run benchmark')
 parser.add_argument("--dynesty", action='store_true', help='Run dynesty')
+parser.add_argument("--flux", type=float, default=None, help="Flux density of the pulsar this observation")
+parser.add_argument("--normalise", action='store_true', help="Normalise the on-pulse data to have mean 1")
 args = parser.parse_args()
 
 data = MTSP_dataset()
@@ -42,6 +44,8 @@ data.cont(os.path.join(args.rundir, "ped_data.npz"))
 off_mean = np.mean(data.offvals)
 data.offvals -= off_mean
 data.onvals -= off_mean
+
+
 
 models = []
 for modelname in args.model:
@@ -70,6 +74,14 @@ print("Params:", pedmodel.param_names)
 print("Ndata: ", len(data.onvals))
 
 if not args.replot_only:
+
+    if args.normalise:
+        on_mean = np.mean(data.onvals)
+        print("Normalising data by on-pulse mean ", on_mean)
+        data.onvals /= on_mean
+        data.offvals /= on_mean
+
+
     pedmodel.print_priors()
 
     use_multinest=False if args.dynesty else True

@@ -119,15 +119,22 @@ class PedModel_Normal:
         sigma = np.power(10.0, log10_sigma)
         mean = mf*sigma
         return mean
+    
+    def scale_params(self, p, scale):
+        mf, log10_sigma = p[self.param_mask]
+        log10_sigma += np.log10(scale)
+        p[self.param_mask] = [mf, log10_sigma]
+        return p
 
 
 class PedModel_OffNormal:
     params=["Mu","LogSigma"]
     name="Nm"
-    def __init__(self, data, param_mask,efac_mask=None):
+    def __init__(self, data, param_mask,efac_mask=None,is_clone=False):
         self.data = data
         self.param_mask = param_mask
         self.efac_mask = efac_mask
+        self.is_clone = is_clone
         if not efac_mask is None and np.sum(efac_mask) == 0:
             self.efac_mask = None
 
@@ -169,6 +176,17 @@ class PedModel_OffNormal:
     def pmax(self,p):
         mean, log10_sigma = p[self.param_mask]
         return mean
+
+    def scale_params(self, p, scale):
+        if not self.is_clone:
+            print("** SCALING OFF PULSE PARAMS **")
+            mean, log10_sigma = p[self.param_mask]
+            mean *= scale
+            log10_sigma += np.log10(scale)
+            p[self.param_mask] = [mean, log10_sigma]
+        return p
+
+
 
 
 class PedModel_LogNormal:
@@ -213,6 +231,11 @@ class PedModel_LogNormal:
         mean, sigma = p[self.param_mask]
         return np.exp(mean-sigma**2)
 
+    def scale_params(self, p, scale):
+        mean, sigma = p[self.param_mask]
+        mean += np.log(scale)
+        p[self.param_mask] = [mean, sigma]
+        return p
 
 
 class PedModel_Gamma:
@@ -328,6 +351,11 @@ class PedModel_PowerLaw:
         index, cutoff = p[self.param_mask]
         return cutoff
 
+    def scale_params(self, p, scale):
+        index, cutoff = p[self.param_mask]
+        cutoff *= scale
+        p[self.param_mask] = [index, cutoff]
+        return p
 
 
 class PedModel_Mix2:
@@ -379,6 +407,10 @@ class PedModel_Mix2:
 
         return ret
 
+    def scale_params(self, p, scale):
+        p = self.modelA.scale_params(p, scale)
+        p = self.modelB.scale_params(p, scale)
+        return p
 
 class PedModel_ConvolveOffPulse:
     def __init__(self, data,underModel, param_mask,offdata):
@@ -480,6 +512,12 @@ class PedModel_ConvolveOffPulse:
         return np.random.normal(mean, sigma, size=size) + self.underModel.draw(p, size)
 
 
+    def scale_params(self, p, scale):
+        p = self.underModel.scale_params(p, scale)
+        self.offmean *= scale
+        self.offsigma *= scale
+        return p
+
 class PedModel_ConvolvedDelta:
     params=["Mu"]
     name="Dl"
@@ -516,11 +554,19 @@ class PedModel_ConvolvedDelta:
         sigma = np.power(10.0, log10_sigma)
         return np.random.normal(mean, sigma, size)
 
+    def draw_delta(self, p, size):
+        mean, = p[self.param_mask]
+        return np.full(size, mean)
+
     def pmax(self,p):
         mean, = p[self.param_mask]
         return mean
 
-
+    def scale_params(self, p, scale):
+        mean, = p[self.param_mask]
+        mean *= scale
+        p[self.param_mask] = [mean]
+        return p
 
 class PulseEnergyModel:
     def __init__(self, ondata, offdata, nulls=True,onmodels=[PedModel_Normal],convolve_off=True, use_efac=False):
@@ -598,7 +644,7 @@ class PulseEnergyModel:
                 pedmodel_onpulse = PedModel_ConvolveOffPulse(ondata, pedmodel_onpulse, off_param_mask, offdata)
 
         if nulls:
-            pedmodel_null = PedModel_OffNormal(ondata, off_param_mask)
+            pedmodel_null = PedModel_OffNormal(ondata, off_param_mask,is_clone=True)
             pedmodel_onpulse = PedModel_Mix2(ondata,pedmodel_null,pedmodel_onpulse,param_idx==imodel)
 
         self.nparam = len(all_params)
@@ -681,3 +727,9 @@ class PulseEnergyModel:
 
     def prior_transform(self,x):
         return self.scale * x + self.lower
+
+    def scale_params(self, p, scale):
+        print(p.shape)
+        p = self.on_model.scale_params(p, scale)
+        p = self.off_model.scale_params(p, scale)
+        return p

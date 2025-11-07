@@ -11,6 +11,33 @@ def load_PedResult(loaddir,args,data,model):
     samples=d['samples']
     weights=d['weights']
     logz,logz_err = d['logz']
+    normalised = d['normalised'] if 'normalised' in d else False
+    flux = d['flux'][0] if 'flux' in d else np.NaN
+    flux = flux if not np.isnan(flux) else None
+    flux = args.flux if args.flux is not None else flux
+    args.flux = flux
+
+    if args.normalise and not normalised:
+        on_mean = np.mean(data.onvals)
+        print("Normalising data by on-pulse mean ", on_mean)
+        data.onvals /= on_mean
+        data.offvals /= on_mean
+        for i in range(samples.shape[1]):
+            # print mean value of each parameter before scaling
+            print(model.param_names[i], np.mean(samples[:, i]))
+        # Fix parameters that depend on normalisation
+        print(model.param_names)
+        print(samples.shape)
+        samples = model.scale_params(samples.T, 1/on_mean).T
+        for i in range(samples.shape[1]):
+            # print mean value of each parameter after scaling
+            print(model.param_names[i], np.mean(samples[:, i]))
+    if args.normalise:
+        on_mean = np.mean(data.onvals)
+        print("Normalising data by on-pulse mean ", on_mean)
+        data.onvals /= on_mean
+        data.offvals /= on_mean
+
     return PedResult(args,model,data,samples,weights,logz,logz_err)
 
 class PedResult:
@@ -34,6 +61,7 @@ class PedResult:
         os.makedirs(self.args.outdir, exist_ok=True)
         self.snr_tests()
         self.goodness_p_val()
+        
         with open(os.path.join(self.args.outdir, "result.txt"), 'w') as f:
             f.write("#")
             for p in self.model.param_names:
@@ -73,10 +101,27 @@ class PedResult:
             f.write(" {:6.4f}".format(self.intrinsic_frac_gt_3sig))
             f.write(" {:6.4f}".format(self.actual_frac_gt_3sig))
             f.write("\n")
+        if self.args.flux is not None:
+            with open(os.path.join(self.args.outdir, "fluxvals.txt"), 'w') as f:
+                pc = np.percentile(self.data.onvals, [1,5,25,50, 75, 90, 95, 99])*self.args.flux
+                f.write("# Percentiles of on-pulse flux values (mJy)\n")
+                f.write("# min, 1%, 5%, 25%, 50%, 75%, 90%, 95%, 99%, max\n")
+                f.write("{:6.3g}\n".format(np.min(self.data.onvals)*self.args.flux))
+                for p in pc:
+                    f.write("{:6.3g}\n".format(p))
+                f.write("{:6.3g}\n".format(np.max(self.data.onvals)*self.args.flux))
+                f.write("# Percentiles of on-pulse flux sampled from intrinsic distribtion (mJy)\n")
+                samps = self.get_samples_from_onpulse()*self.args.flux
+                pc = np.percentile(samps, [1,5,25,50, 75, 90, 95, 99])
+                f.write("Sampling from intrinsic distribution:\n")
+                f.write("# 1%, 5%, 25%, 50%, 75%, 90%, 95%, 99%\n")
+                for p in pc:
+                    f.write("{:6.3g}\n".format(p))
+
 
         self.data.save(self.args.outdir)
         np.savez_compressed(os.path.join(self.args.outdir, "results.npz"), samples=self.samples, weights=self.weights,
-                            logz=[self.logz, self.logz_err])
+                            logz=[self.logz, self.logz_err], normalised=self.args.normalise, flux=np.array([self.args.flux if self.args.flux is not None else np.NaN],dtype=float) )
         print("Nsamples = {}".format(len(self.samples)))
         # self.chain_plot()
         self.corner_plot()
@@ -123,7 +168,15 @@ class PedResult:
         plt.close(fig)
 
     def corner_plot(self):
-        res = {'samples': self.samples, 'weights': self.weights}
+        class Results:
+            def __init__(self, res):
+                self.res = res
+            def __getitem__(self, item):
+                return self.res[item]
+            def importance_weights(self):
+                return self.res['weights']
+
+        res = Results({'samples': self.samples, 'weights': self.weights, 'logwt': np.log(self.weights), 'logz': [0]})
         fig,ax = dplt.cornerplot(res, labels=self.model.param_names)
         plt.suptitle(self.data.psr)
         self.savefig(fig, "corner")
@@ -140,7 +193,8 @@ class PedResult:
         plt.close(fig)
 
     def hist_plot(self):
-
+        # set matplotlib font to serif and size
+        plt.rcParams.update({'font.size': 11, 'font.family': 'serif','mathtext.fontset': 'dejavuserif'})
         samples = dynesty.utils.resample_equal(self.samples, self.weights)
         m = self.model
         nulltxt = ""
@@ -155,35 +209,42 @@ class PedResult:
             if nullfrac - 3 * nullfrac_sig < 0:
                 nullfrac_limit = dynesty.utils.quantile(self.samples[:, m.on_model.param_mask][:, 0], 0.95,
                                                         weights=self.weights)[0]
-                nulltxt = "Nfrac < {:.2g}\n(< {:.1f} pulse)".format(nullfrac_limit,
-                                                                    nullfrac_limit * len(self.data.onvals))
+                nulltxt = "$N_f < {:.2g}$".format(nullfrac_limit)
             else:
-                nulltxt = "Nfrac {:.2g} +/- {:.2g}".format(nullfrac, nullfrac_sig)
+                nulltxt = "$N_f = {:.2g}\pm{:.2g}$".format(nullfrac, nullfrac_sig)
+
 
         fig = plt.figure()
 
-        x = np.linspace(min(self.on_edges[0], self.off_edges[0]), max(self.on_edges[-1], self.on_edges[-1]), 1000)
+        off_sigma = np.std(self.data.offvals)
+
+        x = np.linspace(min(self.on_edges[0], self.off_edges[0],-4*off_sigma), self.on_edges[-1]+4*off_sigma, 1000)
 
         ax1 = plt.subplot(111)
 
         print(self.on_edges)
 
         n, _, _ = ax1.hist(self.data.onvals, color='gray', alpha=0.7, histtype='bar', edgecolor='k', density=True,
-                           bins=self.on_edges, label='Data on-pulse',zorder=2)
+                           bins=self.on_edges, label='Data on pulse',zorder=2)
 
-        plt.title(self.data.psr)
-        plt.ylim(0, np.amax(n) * 2)
+        #plt.title(self.data.psr)
+        plt.ylim(0, np.amax(n) * np.sqrt(2))
+        plt.xlim(x[0], x[-1])
         plt.ylabel("Density")
-        plt.xlabel("Intensity")
-        plt.xlabel("Pulse Intensity")
-        plt.ylabel("Density")
+        plt.xlabel("Relative Intensity")
         ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
                  bins=self.off_edges,
-                 label="Data off-pulse",zorder=1)
+                 label="Data off pulse",zorder=1)
 
+
+        psrtex=str(self.data.psr).replace('-','$-$')
+        plottxt=[f"PSR {psrtex}","$N_p = {}$".format(len(self.data.onvals))]
         if self.args.nulls:
-            plt.text(0.02, 0.98, nulltxt, transform=ax1.transAxes, verticalalignment='top')
-
+            plottxt.append(nulltxt)
+        if self.args.flux is not None:
+            plottxt.append("$\\bar{{S}} = {:.2g}\,$mJy".format(self.args.flux))
+        plt.text(0.08, 0.96, "\n".join(plottxt), transform=ax1.transAxes, verticalalignment='top', bbox=dict(facecolor='white', alpha=0.5,edgecolor='gray'),linespacing=1.4)
+ 
         def underpdf(model, sample, x):
             if isinstance(model, new_ped_models.PedModel_ConvolveOffPulse):
                 return model.underModel.pdf(sample, x)
@@ -235,7 +296,7 @@ class PedResult:
                 ax1.plot(x, pdf3, color='orange', alpha=a, label=labels[2], zorder=2 + z)
 
         # dualon = len(m.on_models) > 1
-        labels = ['Model on-pulse', 'Intrinsic dist', 'Nulls', 'Model off-pulse']
+        labels = ['Model on pulse', 'Intrinsic dist', 'Nulls', 'Model off pulse']
         for sample in samples[np.random.choice(len(samples), 32)]:
             plotsample(sample, 0.2, 1, labels)
             labels = [None] * len(labels)
@@ -280,10 +341,20 @@ class PedResult:
         self.intrinsic_frac_gt_3sig = np.mean(v)
         self.actual_frac_gt_3sig = np.sum(self.data.onvals>x[i3sig])
 
-
-
-
-
+    def get_samples_from_onpulse(self, npostdraw=32, nsampdraw=1024):
+        samples = dynesty.utils.resample_equal(self.samples, self.weights)
+        yon_samples = []
+        for sample in samples[np.random.choice(len(samples), npostdraw)]:
+            on = self.model.on_model
+            if isinstance(on, new_ped_models.PedModel_Mix2) and self.args.nulls:
+                on = on.modelB
+            if isinstance(on, new_ped_models.PedModel_ConvolveOffPulse):
+                on = on.underModel
+            if isinstance(on, new_ped_models.PedModel_ConvolvedDelta):
+                yon_samples.extend(on.draw_delta(sample, nsampdraw))
+            else:
+                yon_samples.extend(on.draw(sample, nsampdraw))
+        return np.array(yon_samples)
 
     def goodness_p_val(self, npostdraw=128, nsampdraw=16):
         last_sample = self.samples[-1]
