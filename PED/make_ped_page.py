@@ -61,6 +61,7 @@ class Result:
         self.goodness = goodness * 10 ** self.nc
 
         resfile = os.path.join(dir, "result.txt")
+        self.resfile=resfile
         with open(resfile) as f:
             l = f.readline()
             keys = l.split()[1:]

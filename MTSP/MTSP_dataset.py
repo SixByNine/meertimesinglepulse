@@ -134,7 +134,7 @@ class MTSP_dataset:
 
         self.observations = good
 
-    def check_already_done(self, good_since,outdir,only_reproc=False):
+    def check_already_done(self, good_since,outdir,only_reproc=False,bad_versions=[]):
         process_all_new_data = not only_reproc
         if good_since==None:
             if only_reproc:
@@ -161,8 +161,11 @@ class MTSP_dataset:
                                 ver = float(pl_nfo['version']['stage1'])
                                 done=True
                                 if ver >= good_since:
-                                    skip=True
-                                    self.logger.debug("{} {} already processed with version {}".format(psr,utc,ver))
+                                    if ver in bad_versions:
+                                        self.logger.debug("{} {} processed with bad version {}".format(psr,utc,ver))
+                                    else:       
+                                        skip=True 
+                                        self.logger.debug("{} {} already processed with version {}".format(psr,utc,ver))
             if not skip:
                 if done or process_all_new_data:
                     good.append(input_data)

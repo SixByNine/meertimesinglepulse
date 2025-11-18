@@ -47,6 +47,7 @@ def run_MTSP():
     parser.add_argument("--done-since", type=float, help="Don't reprocess files processed with this version or later")
     parser.add_argument("--only-reproc", action='store_true', help="Only reprocess files, don't do any new ones")
     parser.add_argument("--walltime-factor", type=float, default=1.0, help="scale walltime by a factor")
+    parser.add_argument("--bad-versions", type=float, nargs='*', default=[], help="List of bad versions to reprocess even if newer done")
     parser.add_argument("inputfile", nargs='?', help='observations json file to load')
 
     args = parser.parse_args()
@@ -98,7 +99,7 @@ def run_MTSP():
                           psrinfo=psrinfo, \
                           ephemeris_dir=args.ephdir)
 
-        dat.check_already_done(args.done_since,args.outdir,only_reproc=args.only_reproc)
+        dat.check_already_done(args.done_since,args.outdir,only_reproc=args.only_reproc,bad_versions=args.bad_versions)
 
         dat.fill_cal_info(args.jonesidx, args.no_calibrate,args.cal_valid_after)
 
