@@ -102,6 +102,47 @@ class Result:
             self.efac=1.0
             self.has_efac=False
 
+
+    def load_moments(self):
+        self.mm=None
+        self.me=None
+        self.mm_F=None
+        self.me_F=None
+        self.mm_C=None
+        self.me_C=None
+        mfile = os.path.join(self.dir, "moments.txt")
+        try:
+            moments = np.loadtxt(mfile)
+            mm = np.mean(moments,axis=0)
+            me = np.std(moments,axis=0)
+            self.mm=mm
+            self.me=me
+        except IOError as e:
+            pass
+        mfile = os.path.join(self.dir, "moments_full.txt")
+        try:
+            moments = np.loadtxt(mfile)
+            if np.product(moments.shape)==0:
+                return
+            mm = np.mean(moments,axis=0)
+            me = np.std(moments,axis=0)
+            self.mm_F=mm
+            self.me_F=me
+        except IOError as e:
+            pass
+        mfile = os.path.join(self.dir, "moments_cut.txt")
+        try:
+            moments = np.loadtxt(mfile)
+            if np.product(moments.shape)==0:
+                return
+            mm = np.mean(moments, axis=0)
+            me = np.std(moments, axis=0)
+            self.mm_C = mm
+            self.me_C = me
+        except IOError as e:
+            pass
+
+
 def cell_hd(f, val, err=None):
     f.write("<th>{}</th>".format(val))
 
@@ -128,10 +169,27 @@ def texcell(f,val,err=None):
     else:
         f.write("& {}\t".format(val))
 
+def make_tex_figure(psr,figure,texpsr):
+    str = r"\begin{figure}"
+    str += "\\includegraphics{{{}}}\n".format(figure)
+    str += "\\caption{{\\label{{{}}}Pulse energy histogram for PSR {}}}\n".format(psr,texpsr)
+    str += r"\end{figure}\clearpage{}"+"\n"
+    return str
+
 sbs = pandas.read_csv("sbs.csv",encoding='utf-8')
 
 int3s=[]
 act3s_frac=[]
+ngood=[]
+nc_min=[]
+kurs=[]
+skews=[]
+
+kurs_F=[]
+skews_F=[]
+kurs_C=[]
+skews_C=[]
+modelclasses=[]
 
 model_by_pref = {}
 model_by_best = {}
@@ -147,6 +205,7 @@ for a in ["Y","N","--"]:
         nullcmp[(a,b)]=0
 
 superwide_list = np.loadtxt("superwide_rms",usecols=(0),dtype=str)
+
 
 with open("all.html", "w") as html, open("table.tex","w") as tex:
     html.write("<html>")
@@ -183,7 +242,10 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
     cell_hd(html, "Nzap")
     cell_hd(html, "act3s")
     cell_hd(html, "int3s")
-    cell_hd(html, "log")
+    cell_hd(html, "mean")
+    cell_hd(html, "std")
+    cell_hd(html, "skew")
+    cell_hd(html, "kurt")
     cell_hd(html, "best")
     cell_hd(html, "histplots")
     cell_hd(html, "chisqplots")
@@ -191,14 +253,20 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
     cell_hd(html, "tags")
     html.write("</tr>")
 
-    nullf = []
-    nullf_err = []
-    nullf_lims = []
+    nullf = np.zeros(2000)
+    nullf_err = np.zeros(2000)
+    nullf_lims = np.zeros(2000) # ok... this is dumb but whatever
+    psrnames = []
+    obsnames = []
+    tex_figures=[]
+
     ffffff = open("ffffff","w")
     obs_counter: int = 0
     for psrdir in sorted(os.scandir(args.path), key=lambda e: e.name):
         psr = psrdir.name
         if not psrdir.name.startswith("J"):
+            continue
+        if psrdir.name.startswith("J000"):
             continue
         for obsdir in os.scandir(psrdir.path):
             if not obsdir.name.startswith("20"):
@@ -206,6 +274,8 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
 
             obs_counter += 1
             obs = obsdir.name
+            psrnames.append(psr)
+            obsnames.append(obs)
             obslist = []
             for modeldir in os.scandir(obsdir.path):
                 if modeldir.is_dir():
@@ -228,6 +298,18 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
                     cell(html, "--")
                 html.write("<td><div class='tags'></div></td>")
                 html.write("</tr>")
+                act3s_frac.append(0)
+                int3s.append(0)
+                ngood.append(0)
+                nc_min.append(0)
+                skews.append(np.nan)
+                kurs.append(np.nan)
+
+                skews_F.append(np.nan)
+                kurs_F.append(np.nan)
+                skews_C.append(np.nan)
+                kurs_C.append(np.nan)
+                modelclasses.append("-")
                 continue
 
             logz = np.array([r.log_z for r in obslist])
@@ -292,13 +374,13 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
 
 
             cell(html, "{}{}".format(psr,html_flags))
-            tex.write("{}{}".format(psr_tex,tex_flags))
+            tex.write("\\hyperref[{}]{{{}{}}}".format(psr,psr_tex,tex_flags))
             celllink(html, obs, "../singlepulse/?psr={}&utc={}&freq=1284".format(psr, obs))
             texcell(tex,obs)
             idx = np.argsort(odds)
             bests = []
             rbests=[]
-            bb = obslist[odds > -1.5]
+            bb = obslist[odds > -2.5]
             ipref = np.argmin([res.goodness for res in bb])
             pref = bb[ipref]
             pref_model = pref.model
@@ -317,11 +399,13 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
             needs_normal=True
             needs_lognormal=True
             needs_powerlaw=True
+            onecomps=[]
             for res, o in zip(obslist[idx][::-1], odds[idx][::-1]):
-                if o > -1.5:
+                if o > -2.5:
                     if res.nc == 1:
                         bests.append("<span style='font-weight:bold;'>" + res.model + "</span>")
                         rbests.append(res.model)
+                        onecomps.append(res.model)
                     else:
                         bests.append(res.model)
                         rbests.append(res.model)
@@ -337,7 +421,7 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
                         needs_powerlaw=False
                     minc = min(minc, res.nc)
                     ncs.add("{}".format(res.nc))
-                elif o > -2.5:
+                elif o > -4.6:
                     others.append("<span style='color:gray'>" + res.model + "</span>")
                 # else:
                 # others.append("<span style='color:red'>" + res.model + "</span>")
@@ -354,7 +438,20 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
 
             celllink(html, pref_model, os.path.join(obsdir.path, "pref.html"))
 
-            needs=""
+            if isdelta:
+                modelclass = "D"
+            elif len(onecomps) == 0:
+                if "PL" in rbests:
+                    modelclass="Cp"
+                else:
+                    modelclass = "C"
+            elif len(onecomps) == 1:
+                modelclass = onecomps[0][0]
+            else:
+                modelclass = "S"
+            modelclasses.append(modelclass)
+
+            needs="[{}] ".format(modelclass)
             if needs_normal:
                 needs+="!Nm"
             if needs_lognormal:
@@ -373,6 +470,7 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
             texcell(tex,sbs_class)
 
             cell(html, minc)
+            nc_min.append(minc)
             texcell(tex,"/".join(sorted(list(ncs))))
             cell(html, len(obslist))
             needsstr=""
@@ -398,30 +496,32 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
             def writenf(res,dotex=False):
                 nf = res.nullfrac
                 nfe = res.nullfrac_e
-                if nf - 2.0 * nfe < 0 and nf + 2.0 * nfe > 1.0:
+                if nf - 3.0 * nfe < 0 and nf + 3.0 * nfe > 1.0:
                     cell(html, "??")
                     if dotex:
                         texcell(tex,"---")
                     return False
-                elif nf - 2.0 * nfe < 0:
+                elif nf - 3.0 * nfe < 0:
                     limnf = res.n95
                     cell(html, "&lt; {:.2g}".format(limnf))
                     if dotex:
                         texcell(tex,"$<{:.2g}$".format(limnf))
-                    nullf_lims.append(limnf)
+                    nullf_lims[obs_counter-1] = limnf
                     return False
-                elif nf + 2.0 * nfe > 1.0:
+                elif nf + 3.0 * nfe > 1.0:
                     limnf = res.n5
                     cell(html, "&gt; {:.2g}".format(limnf))
                     if dotex:
                         texcell(tex,"$>{:.2g}$".format(limnf))
                     return True
+                    nullf_lims[obs_counter-1] = -limnf
                 else:
                     cell(html, nf, nfe)
                     if dotex:
                         texcell(tex,nf,nfe)
-                    nullf.append(nf)
-                    nullf_err.append(nfe)
+                    nullf[obs_counter-1]= nf
+                    nullf_err[obs_counter-1] = nfe
+                    nullf_lims[obs_counter-1] = res.n95
                     return True
 
 
@@ -469,6 +569,7 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
             texcell(tex,bestres.nzap)
             int3s.append(bestres.int3s)
             act3s_frac.append(bestres.act3s/bestres.ngood)
+            ngood.append(bestres.ngood)
 
 
 
@@ -484,6 +585,35 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
                 pass
                 #print(psr,bestres.model,bestres.int3s)
 
+            bestres.load_moments()
+            pref.load_moments()
+            if pref.mm is None or pref.mm_F is None or pref.mm_C is None:
+                cell(html,"--")
+                cell(html,"--")
+                cell(html,"--")
+                cell(html,"--")
+                skews.append(np.nan)
+                kurs.append(np.nan)
+
+                skews_F.append(np.nan)
+                kurs_F.append(np.nan)
+                skews_C.append(np.nan)
+                kurs_C.append(np.nan)
+            else:
+                cell(html,pref.mm[0])
+                cell(html,pref.mm[1])
+                cell(html,pref.mm[2])
+                cell(html,pref.mm[3])
+                skews.append(pref.mm[2])
+                kurs.append(pref.mm[3])
+
+                skews_F.append(pref.mm_F[2])
+                kurs_F.append(pref.mm_F[3])
+
+                skews_C.append(pref.mm_C[2])
+                kurs_C.append(pref.mm_C[3])
+
+
             celllink(html, "log", os.path.join(obsdir.path, "run.log"))
             celllink(html, "best", os.path.join(obsdir.path, "best.html"))
             with open(os.path.join(obsdir.path, "best.html"), 'w') as f:
@@ -495,6 +625,9 @@ with open("all.html", "w") as html, open("table.tex","w") as tex:
                 f.write("<img src='{}'>".format(os.path.join(bestres.dirname, "corner.png")))
                 f.write("<img src='{}'>".format(os.path.join(bestres.dirname, "data.png")))
                 f.write("<img src='{}'>".format(os.path.join(bestres.dirname, "prof.png")))
+
+                pdf_figure = "{}".format(os.path.join(obsdir.path,bestres.dirname,"hist.pdf"))
+                tex_figures.append(make_tex_figure(psr,pdf_figure,psr_tex))
 
             with open(os.path.join(obsdir.path, "pref.html"), 'w') as f:
                 f.write(
@@ -546,7 +679,11 @@ x = np.arange(len(nullf) + len(nullf_lims))
 #plt.errorbar(np.arange(len(nullf_lims)) + len(nullf), nullf_lims[i], yerr=nullf_lims[i], uplims=True, ls='None')
 
 
-np.savez("null.npz",nullf=nullf,nullf_lims=nullf_lims)
+np.savez("null.npz",nullf=nullf[:len(psrnames)],nullf_lims=nullf_lims[:len(psrnames)],
+         nullf_err=nullf_err[:len(psrnames)], psrnames=psrnames,obsnames=obsnames,
+         psrs_need_lognormal=psrs_need_lognormal,psrs_need_normal=psrs_need_normal,
+         psrs_need_powerlaw=psrs_need_powerlaw,int3s=int3s,act3s_frac=act3s_frac,ngood=ngood,nc_min=nc_min,skews=skews,
+         kurs=kurs,modelclasses=modelclasses,skC=skews_C,kurC=kurs_C,skF=skews_F,kurF=kurs_F)
 
 
 
@@ -614,16 +751,19 @@ with open("table_split.tex","w") as out, open("table.tex") as iii:
     out.write(table_preamble)
     i=0
     for line in iii:
-        if i >= 60:
+        if i >= 80:
             out.write(r"   \hline \end{tabular}\end{table*}")
             out.write("\n")
-            out.write(r""" \begin{table*} \centering \contcaption{} """)
+            out.write(r""" \begin{table*} \centering """)
             out.write(table_preamble)
             i=0
         out.write(line)
         i+=1
     out.write(r"   \hline \end{tabular}")
     out.write("\n")
+
+with open("figures.tex","w") as out:
+    out.writelines(tex_figures)
 
 print("INT3s > 0.95",np.sum(int3s>0.95))
 print("ACT3s > 0.95",np.sum(act3s_frac>0.95))

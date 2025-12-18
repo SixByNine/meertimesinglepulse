@@ -32,8 +32,12 @@ parser.add_argument("--efac", action='store_true', help='Fit for an off pulse "e
 parser.add_argument("--replot-only","-P", action='store_true', help='Only replot results')
 parser.add_argument("--benchmark", action='store_true', help='Run benchmark')
 parser.add_argument("--dynesty", action='store_true', help='Run dynesty')
+<<<<<<< Updated upstream
 parser.add_argument("--flux", type=float, default=None, help="Flux density of the pulsar this observation")
 parser.add_argument("--normalise", action='store_true', help="Normalise the on-pulse data to have mean 1")
+=======
+parser.add_argument("--moments-only",action='store_true')
+>>>>>>> Stashed changes
 args = parser.parse_args()
 
 data = MTSP_dataset()
@@ -110,5 +114,8 @@ if not args.replot_only:
         res = PedResult(args, pedmodel, data, results.samples,weights,results.logz[-1],results.logzerr[-1])
 else:
     res = load_PedResult(args.outdir,args,data,pedmodel)
-res.save()
+if args.moments_only:
+    res.get_moments()
+else:
+    res.save()
 

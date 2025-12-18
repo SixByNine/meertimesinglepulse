@@ -138,7 +138,16 @@ class MTSP_dataset:
                 for i in np.roll(np.arange(len(offmask)),len(offmask)//2):
                     if offmask[i] and np.sum(offmask) > np.sum(onmask):
                         offmask[i] = False
-                self.offvals = np.mean(dat[:,offmask],axis=1)
+
+                ALTERNATE_OFFVALS=False
+                if ALTERNATE_OFFVALS:
+                    i=np.argmax(offmask)
+                    n=np.sum(offmask)
+                    offmask=np.zeros_like(offmask)
+                    offmask[i]=True
+                    self.offvals = np.mean(dat[:, offmask], axis=1)/np.sqrt(n)
+                else:
+                    self.offvals = np.mean(dat[:,offmask],axis=1)
 
 
             self.orig_onvals=self.onvals
@@ -174,7 +183,7 @@ class MTSP_dataset:
         if chop_last > 0:
             print("CHOP LAST {}".format(chop_last))
             self.flags.append("CHOP_LAST {}".format(chop_last))
-            self.bad[chop_last:] = True
+            self.bad[-chop_last:] = True
 
         try:
             with open("zap_list") as chopf:

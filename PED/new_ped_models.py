@@ -158,10 +158,10 @@ class PedModel_OffNormal:
         log_p[np.isnan(log_p)] = -np.inf
         return log_p
 
-    def pdf(self, p, x):
+    def pdf(self, p, x, disable_efac= False):
         mean, log10_sigma = p[self.param_mask]
         sigma = np.power(10.0, log10_sigma)
-        if not self.efac_mask is None:
+        if not (self.efac_mask is None or disable_efac):
             sigma *= p[self.efac_mask]
         norm = 1.0 / (np.sqrt(2 * np.pi) * sigma)
         return norm * np.exp(-0.5 * np.power((x - mean) / sigma, 2))
@@ -692,14 +692,14 @@ class PulseEnergyModel:
     def BIC(self, p):
         return np.log(2 * len(self.ondata)) * self.nparam - 2 * np.log(self.log_p(p))
 
-    def pdf(self, p, x):
-        return self.pdf_on(p, x), self.pdf_off(p, x)
+    def pdf(self, p, x, disable_efac=False):
+        return self.pdf_on(p, x), self.pdf_off(p, x, disable_efac)
 
     def pdf_on(self, p, x):
         return self.on_model.pdf(p, x)
 
-    def pdf_off(self, p, x):
-        return self.off_model.pdf(p, x)
+    def pdf_off(self, p, x, disable_efac=False):
+        return self.off_model.pdf(p, x,disable_efac)
 
     def draw_off(self, p, size):
         ndat = len(self.ondata)
@@ -708,6 +708,19 @@ class PulseEnergyModel:
     def draw_on(self, p, size):
         ndat = len(self.ondata)
         return self.on_model.draw(p, size * ndat).reshape((size, ndat))
+
+    def draw_intrinsic(self, p, samps,reshape=False):
+        model=self.on_model
+        if self.init_args[0]:
+            # has nulls
+            model = model.modelB
+        if isinstance(model,PedModel_ConvolveOffPulse):
+            model = model.underModel
+        if reshape:
+            ndat=len(self.ondata)
+            return model.draw(p, samps*ndat).reshape(samps,ndat)
+        else:
+            return model.draw(p,samps)
 
     def copy(self, ondata=None, offdata=None):
         if ondata is None:

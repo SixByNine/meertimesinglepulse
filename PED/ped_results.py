@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import dynesty
 import dynesty.plotting as dplt
 import new_ped_models
+import scipy.stats as stats
 
 
 def load_PedResult(loaddir,args,data,model):
@@ -61,7 +62,11 @@ class PedResult:
         os.makedirs(self.args.outdir, exist_ok=True)
         self.snr_tests()
         self.goodness_p_val()
+<<<<<<< Updated upstream
         
+=======
+        self.get_moments()
+>>>>>>> Stashed changes
         with open(os.path.join(self.args.outdir, "result.txt"), 'w') as f:
             f.write("#")
             for p in self.model.param_names:
@@ -150,7 +155,8 @@ class PedResult:
         x = np.arange(len(self.data.avgpulse))
         plt.plot(x, self.data.avgpulse)
         plt.plot(x[self.data.onmask], self.data.avgpulse[self.data.onmask], label='ON')
-        plt.plot(x[self.data.offmask], self.data.avgpulse[self.data.offmask], label='OFF')
+        if not ( "SUPERWIDE" in self.data.flags):
+            plt.plot(x[self.data.offmask], self.data.avgpulse[self.data.offmask], label='OFF')
         plt.legend()
         self.savefig(fig, "prof")
         plt.close(fig)
@@ -168,6 +174,7 @@ class PedResult:
         plt.close(fig)
 
     def corner_plot(self):
+<<<<<<< Updated upstream
         class Results:
             def __init__(self, res):
                 self.res = res
@@ -177,6 +184,9 @@ class PedResult:
                 return self.res['weights']
 
         res = Results({'samples': self.samples, 'weights': self.weights, 'logwt': np.log(self.weights), 'logz': [0]})
+=======
+        res = {'samples': self.samples, 'weights': self.weights,'logwt':np.log(self.weights),'logz':[0]}
+>>>>>>> Stashed changes
         fig,ax = dplt.cornerplot(res, labels=self.model.param_names)
         plt.suptitle(self.data.psr)
         self.savefig(fig, "corner")
@@ -231,10 +241,21 @@ class PedResult:
         plt.ylim(0, np.amax(n) * np.sqrt(2))
         plt.xlim(x[0], x[-1])
         plt.ylabel("Density")
+<<<<<<< Updated upstream
         plt.xlabel("Relative Intensity")
         ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
                  bins=self.off_edges,
                  label="Data off pulse",zorder=1)
+=======
+
+        if "SUPERWIDE"  in self.data.flags: ## If we have superwide, the off-pulse is not real so don't plot it
+            print("Don't plot off-pulse for superwide")
+        else:
+            if not self.args.efac: ## efac also means we basically ignore the off-pulse.
+                ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
+                     bins=self.off_edges,
+                     label="Data off-pulse",zorder=1)
+>>>>>>> Stashed changes
 
 
         psrtex=str(self.data.psr).replace('-','$-$')
@@ -252,7 +273,7 @@ class PedResult:
                 return model.pdf(sample, x)
 
         def plotsample(sample, a, z, labels):
-            onpdf, offpdf = m.pdf(sample, x)
+            onpdf, offpdf = m.pdf(sample, x,disable_efac=True)
 
             ## Offpulse
             ax1.plot(x, offpdf, color='cornflowerblue', alpha=a, label=labels[3], zorder=2 + z)
@@ -289,7 +310,7 @@ class PedResult:
             else:
                 pdf2 = (1.0 - nfrac) * underpdf(next_model, sample, x)
                 ax1.plot(x, pdf2, color='g', alpha=a, label=labels[1], zorder=2 + z)
-            pdf3 = m.off_model.pdf(sample, x) * nfrac
+            pdf3 = m.off_model.pdf(sample, x, disable_efac=True) * nfrac
 
             ax1.plot(x, onpdf, color='r', alpha=a, label=labels[0], zorder=3 + z)
             if self.args.nulls:
@@ -341,6 +362,7 @@ class PedResult:
         self.intrinsic_frac_gt_3sig = np.mean(v)
         self.actual_frac_gt_3sig = np.sum(self.data.onvals>x[i3sig])
 
+<<<<<<< Updated upstream
     def get_samples_from_onpulse(self, npostdraw=32, nsampdraw=1024):
         samples = dynesty.utils.resample_equal(self.samples, self.weights)
         yon_samples = []
@@ -355,6 +377,70 @@ class PedResult:
             else:
                 yon_samples.extend(on.draw(sample, nsampdraw))
         return np.array(yon_samples)
+=======
+    def get_moments(self, npostdraw=8,nsampdraw=128):
+        samples = dynesty.utils.resample_equal(self.samples, self.weights)
+        print("Get moments by brute force")
+        with open(os.path.join(self.args.outdir,"moments.txt"),"w") as f:
+            with open(os.path.join(self.args.outdir, "moments_full.txt"), "w") as f2:
+                with open(os.path.join(self.args.outdir, "moments_cut.txt"), "w") as f3:
+                    jj=0
+                    for sample in samples[np.random.choice(len(samples), npostdraw)]:
+                        print(jj)
+                        ## median samplign method
+                        for i in range(nsampdraw):
+                            yon=self.model.draw_intrinsic(sample,nsampdraw,reshape=True)
+                            mean = np.mean(yon,axis=1)
+                            var = np.var(yon,axis=1)
+                            skew = stats.skew(yon,axis=1)
+                            kur = stats.kurtosis(yon,axis=1)
+                            f.write("{} {} {} {}\n".format(np.median(mean),np.median(var),np.median(skew),np.median(kur)))
+                            #np.savez(os.path.join(self.args.outdir,"dumpy_{}".format(jj)),yon)
+                            jj+=1
+                        print("5mill")
+                        ## full dist 5 million
+                        yon = self.model.draw_intrinsic(sample, int(5e6), reshape=False)
+                        mean = np.mean(yon)
+                        var = np.var(yon)
+                        skew = stats.skew(yon)
+                        kur = stats.kurtosis(yon)
+                        f2.write(
+                            "{} {} {} {}\n".format(mean, var, skew, kur))
+
+                        print("cut")
+                        yon_cut = yon[yon < 1.2*np.amax(self.data.onvals)]
+                        mean = np.mean(yon_cut)
+                        var = np.var(yon_cut)
+                        skew = stats.skew(yon_cut)
+                        kur = stats.kurtosis(yon_cut)
+                        f3.write(
+                            "{} {} {} {}\n".format(mean, var, skew, kur))
+
+        print("Done with moments")
+
+
+
+    def OLDget_moments(self, npostdraw=64,nsampdraw=2):
+        samples = dynesty.utils.resample_equal(self.samples, self.weights)
+        print("Get moments by brute force")
+        with open(os.path.join(self.args.outdir,"moments.txt"),"w") as f:
+            jj=0
+            for sample in samples[np.random.choice(len(samples), npostdraw)]:
+                for i in range(nsampdraw):
+                    yon=self.model.draw_intrinsic(sample,int(1e6))
+                    mean = np.mean(yon)
+                    var = np.var(yon)
+                    skew = stats.skew(yon)
+                    kur = stats.kurtosis(yon)
+                    f.write("{} {} {} {}\n".format(mean,var,skew,kur))
+                    #np.savez(os.path.join(self.args.outdir,"dumpy_{}".format(jj)),yon)
+                    jj+=1
+        print("Done with moments")
+
+
+
+
+>>>>>>> Stashed changes
 
     def goodness_p_val(self, npostdraw=128, nsampdraw=16):
         last_sample = self.samples[-1]
