@@ -62,11 +62,7 @@ class PedResult:
         os.makedirs(self.args.outdir, exist_ok=True)
         self.snr_tests()
         self.goodness_p_val()
-<<<<<<< Updated upstream
-        
-=======
         self.get_moments()
->>>>>>> Stashed changes
         with open(os.path.join(self.args.outdir, "result.txt"), 'w') as f:
             f.write("#")
             for p in self.model.param_names:
@@ -174,7 +170,6 @@ class PedResult:
         plt.close(fig)
 
     def corner_plot(self):
-<<<<<<< Updated upstream
         class Results:
             def __init__(self, res):
                 self.res = res
@@ -184,9 +179,6 @@ class PedResult:
                 return self.res['weights']
 
         res = Results({'samples': self.samples, 'weights': self.weights, 'logwt': np.log(self.weights), 'logz': [0]})
-=======
-        res = {'samples': self.samples, 'weights': self.weights,'logwt':np.log(self.weights),'logz':[0]}
->>>>>>> Stashed changes
         fig,ax = dplt.cornerplot(res, labels=self.model.param_names)
         plt.suptitle(self.data.psr)
         self.savefig(fig, "corner")
@@ -241,12 +233,7 @@ class PedResult:
         plt.ylim(0, np.amax(n) * np.sqrt(2))
         plt.xlim(x[0], x[-1])
         plt.ylabel("Density")
-<<<<<<< Updated upstream
         plt.xlabel("Relative Intensity")
-        ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
-                 bins=self.off_edges,
-                 label="Data off pulse",zorder=1)
-=======
 
         if "SUPERWIDE"  in self.data.flags: ## If we have superwide, the off-pulse is not real so don't plot it
             print("Don't plot off-pulse for superwide")
@@ -255,7 +242,6 @@ class PedResult:
                 ax1.hist(self.data.offvals, color='cyan', histtype='bar', edgecolor='lightblue', alpha=0.7, density=True,
                      bins=self.off_edges,
                      label="Data off-pulse",zorder=1)
->>>>>>> Stashed changes
 
 
         psrtex=str(self.data.psr).replace('-','$-$')
@@ -362,7 +348,6 @@ class PedResult:
         self.intrinsic_frac_gt_3sig = np.mean(v)
         self.actual_frac_gt_3sig = np.sum(self.data.onvals>x[i3sig])
 
-<<<<<<< Updated upstream
     def get_samples_from_onpulse(self, npostdraw=32, nsampdraw=1024):
         samples = dynesty.utils.resample_equal(self.samples, self.weights)
         yon_samples = []
@@ -377,7 +362,6 @@ class PedResult:
             else:
                 yon_samples.extend(on.draw(sample, nsampdraw))
         return np.array(yon_samples)
-=======
     def get_moments(self, npostdraw=8,nsampdraw=128):
         samples = dynesty.utils.resample_equal(self.samples, self.weights)
         print("Get moments by brute force")
@@ -440,7 +424,6 @@ class PedResult:
 
 
 
->>>>>>> Stashed changes
 
     def goodness_p_val(self, npostdraw=128, nsampdraw=16):
         last_sample = self.samples[-1]
